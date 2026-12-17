@@ -136,7 +136,22 @@ class ConchaApp(rumps.App):
         rumps.quit_application()
 
 
+def single_instance_lock():
+    """Make sure only one Concha runs at a time (two would fight over the hotkey)."""
+    import fcntl
+
+    folder = Path.home() / "Library" / "Application Support" / "Concha"
+    folder.mkdir(parents=True, exist_ok=True)
+    handle = open(folder / "concha.lock", "w")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit("Concha is already running (look for its icon in the menu bar).")
+    return handle  # keep this alive for as long as the app runs
+
+
 def main() -> None:
+    lock = single_instance_lock()  # noqa: F841  (must stay referenced)
     load_dotenv(d.ROOT / ".env")
     parser = argparse.ArgumentParser(description="Concha menu-bar app.")
     d.add_common_args(parser)

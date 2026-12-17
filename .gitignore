@@ -20,3 +20,7 @@ samples/
 
 # macOS folder clutter
 .DS_Store
+
+# Built app bundles
+dist/
+build/

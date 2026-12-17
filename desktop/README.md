@@ -26,3 +26,12 @@ open (minimize it) until the packaged app exists (milestone 4).
 
 Files: `concha_dictate.py` is the engine and a Terminal-only version;
 `concha_menubar.py` is the menu-bar wrapper around the same engine.
+
+## Double-clickable app (milestone 4, option A: launcher)
+
+    bash desktop/build_launcher.sh
+
+Builds `dist/Concha.app` with the Concha icon. Drag it to Applications or the Dock, and
+add it in System Settings > General > Login Items to start at login. It runs the code in
+this project folder (so do not move the folder). Messages go to ~/Library/Logs/Concha.log.
+macOS will ask for Microphone, Input Monitoring and Accessibility for "Concha".
