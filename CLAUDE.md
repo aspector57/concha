@@ -51,9 +51,9 @@ deleting downloaded models. The Mac app still has the older cleanup wording unti
 change and rebuilds it.
 
 ## Visual redesign (Android, planned)
-The owner is designing sleeker screens in Gemini first; mockups and decisions are saved in `design/`
-(`design/README.md` lists status, decisions and the prompts). Do not rebuild the screens until the owner
-says the designs are finished.
+Mockups and decisions are in `design/` (`design/README.md` lists status, decisions and prompts). The designs
+are finished; the screens are being rebuilt one at a time (shared look in `Ui.kt`). Main screen done in 0.13.0.
+The floating button keeps its current look (owner is happy with it).
 
 ## Folder layout
 - `core/`    Shared voice-cleanup logic and the first test script. The "brain".

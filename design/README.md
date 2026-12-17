@@ -7,7 +7,7 @@ Sample words in them (Tomasz, Priya, kancha, the sizes 140 MB / 460 MB) are plac
 ## Status
 | Screen | Mockup | Built in the app? |
 |---|---|---|
-| Main screen | `mockups/01-main-screen.jpg` (approved) | no |
+| Main screen | `mockups/01-main-screen.jpg` (approved) | BUILT in 0.13.0 (shared look in `Ui.kt`; a "Add your Claude key" card shows only when no key is saved, until the key moves into Settings) |
 | Settings, top half | `mockups/02-settings-top.webp` (approved) | no |
 | Settings, bottom half | `mockups/04-settings-bottom-FINAL.webp` (approved; `03-...OLD...` is the replaced arrow-text version) | no |
 | Dictation log | `mockups/05-dictation-log.webp` (approved; on a flagged card the button should read "Unflag") | no |
@@ -15,7 +15,7 @@ Sample words in them (Tomasz, Priya, kancha, the sizes 140 MB / 460 MB) are plac
 | Accuracy test | `mockups/06-accuracy-test.webp` (approved; real screen has Part 1 and Part 2 and an average per part) | no |
 | Cleanup check | `mockups/07-cleanup-check.webp` (approved; the case names and results in it are made-up examples) | no |
 
-The owner wants to design everything first, then build it all. Do not start the rebuild until they say so.
+The designs are finished and the owner said to start building (floating button stays as it is). Build order: shared look + main screen (done), Settings (incl. Claude key card), Dictation log, Accuracy test, Cleanup check.
 
 ## Decisions
 - Dark theme (background about #14141A), rounded cards (about 24 px) with a thin border, outline icons,
