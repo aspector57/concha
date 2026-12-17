@@ -10,6 +10,7 @@ Step 2 (cleanup) asks Claude to remove filler words and resolve self-corrections
 
 import argparse
 import os
+import platform
 import sys
 import time
 from pathlib import Path
@@ -43,14 +44,71 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
 """
 
 
-def load_whisper(model_name: str):
-    """Load the speech model into memory. Slow, so a real app does this once."""
+# The Apple-chip (MLX) versions of the same Whisper models. Several times faster
+# on a Mac with an Apple chip (M1 or newer). Other computers use faster-whisper.
+MLX_MODELS = {
+    "tiny": "mlx-community/whisper-tiny-mlx",
+    "base": "mlx-community/whisper-base-mlx",
+    "small": "mlx-community/whisper-small-mlx",
+    "turbo": "mlx-community/whisper-large-v3-turbo",
+}
+
+
+def pick_backend(requested: str, model_name: str) -> str:
+    """Decide which speech engine to use: "mlx" or "faster-whisper"."""
+    if requested != "auto":
+        return requested
+    apple_chip = sys.platform == "darwin" and platform.machine() == "arm64"
+    if apple_chip and model_name in MLX_MODELS:
+        try:
+            import mlx_whisper  # noqa: F401
+
+            return "mlx"
+        except ImportError:
+            pass  # not installed: quietly use the regular engine
+    return "faster-whisper"
+
+
+def load_whisper(model_name: str, backend: str):
+    """Load the speech model into memory and return a function that transcribes.
+
+    Loading is slow, so a real app does this once, when it starts.
+    The returned function takes an audio file path and returns the text.
+    """
+    if backend == "mlx":
+        import numpy as np
+        import mlx_whisper
+        from faster_whisper.audio import decode_audio
+
+        if model_name not in MLX_MODELS:
+            sys.exit(f"The Apple-chip engine has no '{model_name}' model. "
+                     f"Choose one of: {', '.join(MLX_MODELS)}")
+        repo = MLX_MODELS[model_name]
+
+        def run(audio_path: Path) -> str:
+            # decode_audio reads many formats (wav, m4a...) without needing ffmpeg.
+            audio = decode_audio(str(audio_path), sampling_rate=16000)
+            return mlx_whisper.transcribe(audio, path_or_hf_repo=repo)["text"].strip()
+
+        try:
+            # Warm-up on one second of silence: downloads (first time) and loads
+            # the model now, so the first real dictation is not slow.
+            mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=repo)
+        except Exception as e:
+            sys.exit(
+                f"Could not load the speech model '{model_name}'.\n"
+                "The first run needs internet to download it (huggingface.co).\n"
+                f"Details: {e}"
+            )
+        return run
+
+    # faster-whisper: works on any computer. "turbo" is the large-v3-turbo model.
     # Imported here so `--help` and simple errors stay fast.
     from faster_whisper import WhisperModel
 
     try:
         # The very first time, this downloads the model (about 500 MB for "small").
-        return WhisperModel(model_name, device="cpu", compute_type="int8")
+        model = WhisperModel(model_name, device="cpu", compute_type="int8")
     except Exception as e:  # download problems are the usual cause
         sys.exit(
             f"Could not load the speech model '{model_name}'.\n"
@@ -58,12 +116,12 @@ def load_whisper(model_name: str):
             f"Details: {e}"
         )
 
+    def run(audio_path: Path) -> str:
+        segments, _info = model.transcribe(str(audio_path), vad_filter=True)
+        # `segments` is produced lazily; joining it is what actually does the work.
+        return " ".join(seg.text.strip() for seg in segments).strip()
 
-def transcribe(whisper_model, audio_path: Path) -> str:
-    """Turn speech into text on this computer using faster-whisper."""
-    segments, _info = whisper_model.transcribe(str(audio_path), vad_filter=True)
-    # `segments` is produced lazily; joining it is what actually does the work.
-    return " ".join(seg.text.strip() for seg in segments).strip()
+    return run
 
 
 def make_client():
@@ -133,7 +191,13 @@ def main() -> None:
     parser.add_argument(
         "--whisper-model",
         default=os.environ.get("CONCHA_WHISPER_MODEL", "small"),
-        help="tiny, base, small, medium (default: small)",
+        help="tiny, base, small, turbo (default: small)",
+    )
+    parser.add_argument(
+        "--speech-backend",
+        choices=["auto", "mlx", "faster-whisper"],
+        default=os.environ.get("CONCHA_SPEECH_BACKEND", "auto"),
+        help="speech engine (default: auto = mlx on Apple-chip Macs, else faster-whisper)",
     )
     parser.add_argument(
         "--cleanup-model",
@@ -154,7 +218,8 @@ def main() -> None:
 
     # One-time setup. A real app pays this once, when it launches.
     setup_start = time.perf_counter()
-    whisper_model = load_whisper(args.whisper_model)
+    backend = pick_backend(args.speech_backend, args.whisper_model)
+    transcribe = load_whisper(args.whisper_model, backend)
     client = make_client()
     t_setup = time.perf_counter() - setup_start
 
@@ -162,7 +227,7 @@ def main() -> None:
     raw = cleaned = ""
     for _ in range(max(1, args.runs)):
         start = time.perf_counter()
-        raw = transcribe(whisper_model, args.audio)
+        raw = transcribe(args.audio)
         t_stt = time.perf_counter() - start
         if not raw:
             sys.exit("No speech was detected, so there is nothing to clean.")
@@ -178,6 +243,7 @@ def main() -> None:
     print("CLEANED TEXT:")
     print(cleaned)
     print()
+    print(f"Speech engine: {backend} / {args.whisper_model}")
     print(f"One-time setup (done once when an app starts): {t_setup:.1f}s")
     for i, (t_stt, t_clean) in enumerate(timings, start=1):
         note = "  <- cold start (first connection)" if i == 1 and len(timings) > 1 else ""
