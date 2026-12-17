@@ -12,7 +12,8 @@ Sample words in them (Tomasz, Priya, kancha, the sizes 140 MB / 460 MB) are plac
 | Settings, bottom half | `mockups/04-settings-bottom-FINAL.webp` (approved; `03-...OLD...` is the replaced arrow-text version) | no |
 | Dictation log | `mockups/05-dictation-log.webp` (approved; on a flagged card the button should read "Unflag") | no |
 | Floating button states | not designed yet (idle faint grey, listening green, working orange; already built, just restyle) | no |
-| Accuracy test, Cleanup check | not designed; developer tools, keep current look for now | no |
+| Accuracy test | `mockups/06-accuracy-test.webp` (approved; real screen has Part 1 and Part 2 and an average per part) | no |
+| Cleanup check | not designed; developer tool, keep current look for now | no |
 
 The owner wants to design everything first, then build it all. Do not start the rebuild until they say so.
 
