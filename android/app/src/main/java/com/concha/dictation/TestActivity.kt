@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.concurrent.thread
 
 /**
  * Accuracy test: read five sentences aloud. For each one the app shows what Whisper heard,
@@ -28,8 +29,11 @@ import android.widget.Toast
 class TestActivity : Activity() {
 
     /** [spoken] is what you read out loud. [ideal] is what a perfect cleanup should give. */
-    private data class Prompt(val title: String, val spoken: String, val ideal: String, val part: Int = 1)
-    private val partNames = mapOf(1 to "The basics", 2 to "Messy talking")
+    private data class Prompt(val title: String, val spoken: String, val ideal: String, val part: Int = 1,
+                              val mustHave: String = "", val mustNot: List<String> = emptyList(),
+                              val checkRaw: Boolean = true, val simHeard: String = "")
+    private val partNames = mapOf(1 to "The basics", 2 to "Messy talking", 3 to "Grammar and casual talk",
+        4 to "Punctuation and slang")
 
     private val prompts = listOf(
         Prompt("Plain sentence",
@@ -65,7 +69,47 @@ class TestActivity : Activity() {
             "We could meet Tuesday or Wednesday, whichever works for you.", 2),
         Prompt("Filler: like",
             "Yeah so basically what I'm trying to say is, like, we need to move faster on this.",
-            "Yeah, so basically what I'm trying to say is we need to move faster on this.", 2)
+            "Yeah, so basically what I'm trying to say is we need to move faster on this.", 2),
+        // ---- Part 3: grammar. Read the mistakes exactly as written. Fixes expected; casual speech should stay. ----
+        Prompt("Grammar: they was (fix)",
+            "They was late for the meeting because the train was delayed.",
+            "They were late for the meeting because the train was delayed.", 3),
+        Prompt("Grammar: me and him (fix)",
+            "Me and him went to the store after work.",
+            "He and I went to the store after work.", 3),
+        Prompt("Grammar: I seen (fix)",
+            "I seen him at the office yesterday.",
+            "I saw him at the office yesterday.", 3),
+        Prompt("Casual: gonna, wanna (should stay)",
+            "I'm gonna grab lunch, you wanna come?",
+            "I'm gonna grab lunch, you wanna come?", 3),
+        Prompt("Short reply: me too (should stay)",
+            "Me too, I'm so tired of this rain.",
+            "Me too, I'm so tired of this rain.", 3),
+        Prompt("Slang: ain't (should stay)",
+            "That ain't gonna work, man.",
+            "That ain't gonna work, man.", 3),
+        // ---- Part 4: say the punctuation names out loud. The "Symbols" chip checks the final text; the
+        // Whisper score is hidden here because Whisper may write the symbol itself. ----
+        Prompt("Say: exclamation mark",
+            "That was so funny, exclamation mark.",
+            "That was so funny!", 4, mustHave = "!", mustNot = listOf(".!", " !", "exclamation"), checkRaw = false, simHeard = "That was so funny. Exclamation mark."),
+        Prompt("Say: question mark",
+            "Are you coming tonight, question mark.",
+            "Are you coming tonight?", 4, mustHave = "?", mustNot = listOf("?.", " ?", "question mark"), checkRaw = false, simHeard = "Are you coming tonight? Question mark."),
+        Prompt("Say: new line, new paragraph",
+            "Hey Sarah, new line, thanks for the update, new paragraph, see you Monday.",
+            "Hey Sarah thanks for the update see you Monday", 4, mustHave = "\n",
+            mustNot = listOf("new line", "new paragraph"), checkRaw = false, simHeard = "Hey Sarah. New line. Thanks for the update. New paragraph. See you Monday."),
+        Prompt("Slang: lol (should stay)",
+            "That was hilarious, lol, I can't believe he did that.",
+            "That was hilarious, lol, I can't believe he did that.", 4, mustHave = "lol", mustNot = listOf("hello")),
+        Prompt("Slang: omg, btw (should stay)",
+            "Omg, btw I'll be about ten minutes late.",
+            "Omg, btw I'll be about ten minutes late.", 4, mustHave = "btw"),
+        Prompt("Talking about punctuation (should stay)",
+            "What does an exclamation mark mean in math?",
+            "What does an exclamation mark mean in math?", 4, mustHave = "exclamation mark")
     )
 
     private val orange = Ui.orange
@@ -79,6 +123,8 @@ class TestActivity : Activity() {
     private var track: AudioTrack? = null
     private var active = -1                      // which sentence is being recorded or worked on
     private lateinit var summary: TextView
+    private lateinit var simButton: Button
+    @Volatile private var simulating = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,6 +136,10 @@ class TestActivity : Activity() {
         column.addView(Ui.body(this, "Read each sentence out loud, then stop. Concha scores it.", 15f))
         column.addView(Ui.body(this, "Model: ${Settings.model(this)}, microphone: ${Settings.micSource(this)}. Say the ums too. " +
             "Change the model in Settings to test another one.", 13f).apply { setPadding(0, d(6), 0, 0) })
+        simButton = Ui.outlineButton(this, "Run simulation (no talking)", 15f).apply { setOnClickListener { simulate() } }
+        column.addView(simButton, LinearLayout.LayoutParams(-2, -2).apply { topMargin = d(12) })
+        column.addView(Ui.body(this, "The simulation types each sentence in as if Whisper had heard it, then runs the real cleanup " +
+            "and scores it. It tests the cleanup only (no microphone, so no Whisper score). Costs a few cents.", 12f).apply { setPadding(0, d(6), 0, 0) })
         summary = Ui.body(this, "", 14f, Color.WHITE).apply {
             setTypeface(null, Typeface.BOLD); setPadding(0, d(14), 0, 0); visibility = View.GONE
         }
@@ -154,6 +204,35 @@ class TestActivity : Activity() {
         }
     }
 
+    /** Runs every sentence through the real cleanup without the microphone, as if Whisper had heard it. */
+    private fun simulate() {
+        if (active != -1 || simulating) return
+        val key = getSharedPreferences("concha", MODE_PRIVATE).getString("claude_key", "") ?: ""
+        if (key.isEmpty()) { summary.text = "Add your Claude key first (Settings > Claude key)."; summary.visibility = View.VISIBLE; return }
+        simulating = true
+        simButton.isEnabled = false; buttons.forEach { it.isEnabled = false }
+        thread {
+            for ((i, p) in prompts.withIndex()) {
+                runOnUiThread { summary.text = "Simulating ${i + 1} of ${prompts.size}..."; summary.visibility = View.VISIBLE }
+                val heard = p.simHeard.ifEmpty { p.spoken }
+                val started = System.currentTimeMillis()
+                val outcome = try {
+                    val cleaned = Cleaner.clean(key, heard, Settings.vocabulary(this))
+                    Outcome(Settings.applyCorrections(cleaned, Settings.corrections(this)), "", true, 0.0,
+                        (System.currentTimeMillis() - started) / 1000.0, "simulated", heard)
+                } catch (e: Exception) {
+                    Outcome(null, "Cleanup failed: ${e.message}", false, 0.0, 0.0, "simulated", heard)
+                }
+                results[i] = outcome
+                runOnUiThread { playButtons[i].visibility = View.GONE; render(i) }
+            }
+            runOnUiThread {
+                simulating = false; simButton.isEnabled = true; buttons.forEach { it.isEnabled = true }
+                updateSummary()
+            }
+        }
+    }
+
     private fun say(i: Int, message: String) {
         detailViews[i].text = message
         detailViews[i].visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
@@ -210,27 +289,47 @@ class TestActivity : Activity() {
     /** A number like 2.3, formatted on its own (never mixed into text that contains a percent sign). */
     private fun seconds(x: Double) = "%.1f".format(x)
 
-    private fun rawScore(i: Int) = results[i]?.takeIf { it.text != null }?.let { Scoring.score(prompts[i].spoken, it.raw) }
+    private fun rawScore(i: Int) = results[i]?.takeIf { it.text != null && prompts[i].checkRaw && it.model != "simulated" }?.let { Scoring.score(prompts[i].spoken, it.raw) }
+
+    /** For the punctuation and slang prompts: the final text has the symbol/word it should, and no stray bits. Null if not checked. */
+    private fun symbolsOk(i: Int): Boolean? {
+        val p = prompts[i]; val text = results[i]?.text ?: return null
+        if (p.mustHave.isEmpty() && p.mustNot.isEmpty()) return null
+        return (p.mustHave.isEmpty() || text.contains(p.mustHave, ignoreCase = true)) &&
+            p.mustNot.none { text.contains(it, ignoreCase = true) }
+    }
     private fun cleanScore(i: Int) = results[i]?.takeIf { it.text != null }?.let { Scoring.score(prompts[i].ideal, it.text!!) }
 
     private fun render(i: Int) {
         val o = results[i] ?: return
         chipRows[i].removeAllViews()
         if (o.text == null) { say(i, "No result: ${o.note}"); return }
-        chipRows[i].addView(scoreChip("Whisper", rawScore(i)))
+        if (rawScore(i) != null) chipRows[i].addView(scoreChip("Whisper", rawScore(i)))
         chipRows[i].addView(scoreChip("Cleaned", cleanScore(i)))
+        symbolsOk(i)?.let { good ->
+            chipRows[i].addView(Ui.chip(this, if (good) "Symbols OK" else "Symbols wrong").apply {
+                setTextColor(if (good) Color.parseColor("#34C759") else Color.parseColor("#F06A6A")); textSize = 14f
+                background = Ui.shape(this@TestActivity, if (good) Color.parseColor("#17301F") else Color.parseColor("#3A1B1B"), 12)
+            })
+        }
         chipRows[i].addView(scoreChip("${seconds(o.totalSeconds)} s", null))
-        say(i, "Whisper heard: ${o.raw}\nAfter cleanup: ${o.text}")
+        say(i, (if (o.model == "simulated") "Simulated Whisper text: " else "Whisper heard: ") + "${o.raw}\nAfter cleanup: ${o.text}")
     }
 
-    /** One line per part: the average Whisper score and after-cleanup score for the sentences done so far. */
+    /** One line per part: average scores for the sentences done so far (Whisper only where that score applies). */
     private fun averages(): String =
         prompts.map { it.part }.distinct().mapNotNull { part ->
             val all = prompts.indices.filter { prompts[it].part == part }
-            val done = all.filter { rawScore(it) != null }
-            if (done.isEmpty()) null else
-                "Part $part (${partNames[part]}): Whisper ${done.mapNotNull { rawScore(it) }.average().toInt()}%, " +
-                "after cleanup ${done.mapNotNull { cleanScore(it) }.average().toInt()}%  (${done.size} of ${all.size} done)"
+            val done = all.filter { cleanScore(it) != null }
+            if (done.isEmpty()) null else {
+                val raw = done.mapNotNull { rawScore(it) }
+                val sym = done.mapNotNull { symbolsOk(it) }
+                "Part $part (${partNames[part]}): " +
+                    (if (raw.isEmpty()) "" else "Whisper ${raw.average().toInt()}%, ") +
+                    "after cleanup ${done.mapNotNull { cleanScore(it) }.average().toInt()}%" +
+                    (if (sym.isEmpty()) "" else ", symbols ${sym.count { it }} of ${sym.size} right") +
+                    "  (${done.size} of ${all.size} done)"
+            }
         }.joinToString("\n")
 
     private fun updateSummary() {
@@ -244,16 +343,20 @@ class TestActivity : Activity() {
         val sb = StringBuilder()
         sb.append("CONCHA ACCURACY TEST\n")
         sb.append("Model: ${Settings.model(this)}   Microphone: ${Settings.micSource(this)}   Language: ${Settings.language(this).ifEmpty { "auto" }}\n")
+        if (results.any { it?.model == "simulated" })
+            sb.append("SIMULATED results are marked below: text was typed in as if Whisper heard it, so they test cleanup only.\n")
         averages().takeIf { it.isNotEmpty() }?.let { sb.append(it).append("\n") }
         for (i in done) {
             val o = results[i]!!
-            sb.append("\n--- ${i + 1}. ${prompts[i].title} ---\n")
+            sb.append("\n--- ${i + 1}. ${prompts[i].title}${if (o.model == "simulated") "  [SIMULATED]" else ""} ---\n")
             sb.append("Read:     ${prompts[i].spoken}\n")
             sb.append("Ideal:    ${prompts[i].ideal}\n")
             if (o.text == null) { sb.append("Result:   none (${o.note})\n"); continue }
             sb.append("Whisper:  ${o.raw}\n")
             sb.append("Cleaned:  ${o.text}\n")
-            sb.append("Scores:   Whisper ${rawScore(i)}%, cleaned ${cleanScore(i)}%, ${seconds(o.totalSeconds)} s, loudest ${"%.3f".format(o.loudest)}\n")
+            sb.append("Scores:   " + (rawScore(i)?.let { "Whisper $it%, " } ?: "") + "cleaned ${cleanScore(i)}%" +
+                (symbolsOk(i)?.let { ", symbols ${if (it) "OK" else "WRONG"}" } ?: "") +
+                ", ${seconds(o.totalSeconds)} s, loudest ${"%.3f".format(o.loudest)}\n")
         }
         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
             .setPrimaryClip(ClipData.newPlainText("Concha test", sb.toString()))

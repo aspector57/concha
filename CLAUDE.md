@@ -36,7 +36,7 @@ Done: on-device Whisper via sherpa-onnx (model downloaded on first launch; base,
 Claude cleanup (`Cleaner.kt` is the only file that talks to Claude), floating Concha logo (faint when idle,
 green listening, orange working; shows only while the keyboard is open; types by pasting through an
 Accessibility service), Settings (model, microphone source, language, word list, corrections, teach-a-word),
-debug view, Accuracy test (read sentences, scored), Cleanup check (old vs new cleanup instructions).
+debug view, Accuracy test (read sentences, scored; Parts 1-4 incl. grammar, punctuation and slang; a "Run simulation" button runs them through the real cleanup without talking), Cleanup check (old vs new cleanup instructions).
 Latest check (version 0.11.4): new instructions 54 of 54, old 50 of 54, email mode 4 of 4. Still unexplained:
 "lol" typed as "hello" and odd "exclamation mark" output; both look like Whisper's doing, not cleanup. Needs one voice
 test using the debug view ("Whisper heard" vs "After cleanup").
