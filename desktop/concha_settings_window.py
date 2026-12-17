@@ -238,13 +238,20 @@ class SettingsController(NSObject):
         self._select_tab(0)
 
     def _build_header(self, root) -> None:
+        tile = NSView.alloc().initWithFrame_(NSMakeRect(26, HEIGHT - 86, 52, 52))
+        tile.setWantsLayer_(True)
+        tile.layer().setCornerRadius_(13)
+        tile.layer().setBackgroundColor_(PANEL.CGColor())
+        tile.layer().setBorderWidth_(1)
+        tile.layer().setBorderColor_(ORANGE.CGColor())
+        root.addSubview_(tile)
         if LOGO.exists():
-            logo = NSImageView.alloc().initWithFrame_(NSMakeRect(26, HEIGHT - 84, 48, 48))
+            logo = NSImageView.alloc().initWithFrame_(NSMakeRect(9, 9, 34, 34))
             logo.setImage_(NSImage.alloc().initWithContentsOfFile_(str(LOGO)))
             logo.setImageScaling_(3)  # shrink to fit, keep proportions
-            root.addSubview_(logo)
-        root.addSubview_(_label("Concha", 86, HEIGHT - 62, 300, 30, size=24, bold=True))
-        root.addSubview_(_label("Settings", 87, HEIGHT - 82, 300, 18, size=12, color=MUTED))
+            tile.addSubview_(logo)
+        root.addSubview_(_label("Concha", 92, HEIGHT - 62, 300, 30, size=24, bold=True))
+        root.addSubview_(_label("Settings", 93, HEIGHT - 82, 300, 18, size=12, color=MUTED))
         line = NSView.alloc().initWithFrame_(NSMakeRect(0, HEIGHT - HEADER, WIDTH, 1))
         line.setWantsLayer_(True)
         line.layer().setBackgroundColor_(LINE.CGColor())
@@ -390,8 +397,8 @@ class SettingsController(NSObject):
         self.add_taught = _button("Add", 444, 12, 88, 32, self, "addTaught:", primary=True)
         self.teach_row = [self.heard_field, self.write_field, arrow, self.add_taught]
         for view in self.teach_row:
-            view.setHidden_(True)
             panel.addSubview_(view)
+        self._enable_teach_row(False)
         if self.teacher is None:
             self.teach_button.setEnabled_(False)
             self.teach_status.setStringValue_("Available in the Concha menu-bar app.")
@@ -439,6 +446,12 @@ class SettingsController(NSObject):
             self.table.reloadData()
 
     # -- teach a word -----------------------------------------------------------
+    def _enable_teach_row(self, on: bool) -> None:
+        """The "heard -> write it as" row is dimmed until a word has been recorded."""
+        for view in self.teach_row:
+            view.setAlphaValue_(1.0 if on else 0.35)
+            view.setEnabled_(on)
+
     @objc.IBAction
     def teachClicked_(self, _sender):
         if self.teach_state == "idle":
@@ -449,8 +462,7 @@ class SettingsController(NSObject):
             self.teach_state = "recording"
             _set_button_title(self.teach_button, "\u25A0  Stop")
             self.teach_status.setStringValue_("Listening... say the word, then press Stop.")
-            for view in self.teach_row:
-                view.setHidden_(True)
+            self._enable_teach_row(False)
         elif self.teach_state == "recording":
             self.teach_state = "working"
             self.teach_button.setEnabled_(False)
@@ -464,8 +476,7 @@ class SettingsController(NSObject):
         if text:
             self.heard_field.setStringValue_(text)
             self.write_field.setStringValue_("")
-            for view in self.teach_row:
-                view.setHidden_(False)
+            self._enable_teach_row(True)
             self.teach_status.setStringValue_("Here's what I heard. Type how you want it written.")
             self.window.makeFirstResponder_(self.write_field)
         else:
@@ -480,8 +491,9 @@ class SettingsController(NSObject):
             self.rows.append([heard, write])
             self.table.reloadData()
             self.teach_status.setStringValue_(f"Added: {heard} \u2192 {write}. Press Save to keep it.")
-            for view in self.teach_row:
-                view.setHidden_(True)
+            self.heard_field.setStringValue_("")
+            self.write_field.setStringValue_("")
+            self._enable_teach_row(False)
 
     # -- save / cancel / close -------------------------------------------------------
     @objc.IBAction
