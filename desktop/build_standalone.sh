@@ -51,6 +51,16 @@ t.join()
 sys.exit(result["code"])
 PYEOF
 
+# 3b. py2app leaves out the Apple-chip engine's own support files (its shared library and
+# GPU code). They must sit in a "lib" folder next to mlx's core.so.
+MLX_SRC="$("$PY" -c 'import mlx, os; print(list(mlx.__path__)[0])')"
+MLX_DST="dist/standalone/Concha.app/Contents/Resources/lib/python3.13/lib-dynload/mlx"
+if [ -d "$MLX_SRC/lib" ] && [ -d "$MLX_DST" ]; then
+  rm -rf "$MLX_DST/lib"
+  cp -R "$MLX_SRC/lib" "$MLX_DST/lib"
+  rm -rf "$MLX_DST/lib/cmake"
+fi
+
 # 4. sign it for this Mac only
 codesign --force --deep --sign - dist/standalone/Concha.app
 du -sh dist/standalone/Concha.app
