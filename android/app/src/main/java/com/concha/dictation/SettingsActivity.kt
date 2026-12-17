@@ -38,12 +38,15 @@ class SettingsActivity : Activity() {
     private lateinit var wordsField: EditText
     private lateinit var correctionsField: EditText
 
+    private val micButtons = LinkedHashMap<String, Button>()
+    private var chosenMic = "standard"
     private var chosenModel = "base"
     @Volatile private var downloading = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         chosenModel = Settings.model(this)
+        chosenMic = Settings.micSource(this)
 
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -68,6 +71,18 @@ class SettingsActivity : Activity() {
         column.addView(grid)
         modelStatus = label("", 14f, muted)
         column.addView(modelStatus)
+
+        // --- Microphone ---
+        column.addView(heading("Microphone"))
+        column.addView(label("Which microphone setting Android uses. Voice recognition is made for speech; Unprocessed is raw. If a setting is missing on your phone, Standard is used. Try each in the Accuracy test.", 14f, muted))
+        val micRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 16, 0, 8) }
+        for ((key, text) in Settings.MIC_SOURCES) {
+            val b = modelButton(text) { chosenMic = key; refreshMicButtons() }
+            micButtons[key] = b
+            micRow.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(6, 6, 6, 6) })
+        }
+        column.addView(micRow)
+        refreshMicButtons()
 
         // --- Language ---
         column.addView(heading("Speech language"))
@@ -126,6 +141,11 @@ class SettingsActivity : Activity() {
         minLines = 4; gravity = Gravity.TOP or Gravity.START
     }
 
+    private fun refreshMicButtons() {
+        for ((key, b) in micButtons)
+            b.setBackgroundColor(if (chosenMic == key) orange else Color.parseColor("#2E2E34"))
+    }
+
     private fun refreshModelButtons() {
         for ((name, button) in modelButtons)
             button.setBackgroundColor(if (chosenModel == name) orange else Color.parseColor("#2E2E34"))
@@ -175,6 +195,7 @@ class SettingsActivity : Activity() {
     private fun save() {
         if (downloading) { Toast.makeText(this, "Wait for the download to finish.", Toast.LENGTH_SHORT).show(); return }
         Settings.setModel(this, chosenModel)
+        Settings.setMicSource(this, chosenMic)
         Settings.setLanguage(this, Settings.LANGUAGES[languageSpinner.selectedItemPosition].second)
         Settings.setWordsText(this, wordsField.text.toString())
         Settings.setCorrectionsText(this, correctionsField.text.toString())

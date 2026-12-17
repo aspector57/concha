@@ -14,11 +14,18 @@ object Settings {
     // Names match the downloads. ".en" models are English-only, usually a bit better at English.
     val MODELS = listOf("base", "base.en", "small", "small.en")
 
+    // Which Android microphone preset to use. "voice" is tuned for speech; "unprocessed" is raw.
+    val MIC_SOURCES = listOf("standard" to "Standard", "voice" to "Voice recognition", "unprocessed" to "Unprocessed")
+
     private fun prefs(c: Context) = c.getSharedPreferences("concha", Context.MODE_PRIVATE)
 
     fun model(c: Context): String =
         prefs(c).getString("model", "base").takeIf { it in MODELS } ?: "base"
     fun setModel(c: Context, v: String) = prefs(c).edit().putString("model", v).apply()
+
+    fun micSource(c: Context): String =
+        prefs(c).getString("mic", "standard").takeIf { v -> MIC_SOURCES.any { it.first == v } } ?: "standard"
+    fun setMicSource(c: Context, v: String) = prefs(c).edit().putString("mic", v).apply()
 
     fun language(c: Context): String =
         prefs(c).getString("language", "en").takeIf { v -> LANGUAGES.any { it.second == v } } ?: "en"

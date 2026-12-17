@@ -12,7 +12,7 @@ import kotlin.math.sqrt
 /** What came out of one dictation. [text] is null when there is nothing to type. */
 data class Outcome(val text: String?, val note: String, val cleaned: Boolean = false,
                    val speechSeconds: Double = 0.0, val totalSeconds: Double = 0.0, val model: String = "",
-                   val raw: String = "", val loudest: Double = 0.0)
+                   val raw: String = "", val loudest: Double = 0.0, val audio: FloatArray? = null)
 
 /**
  * The whole dictation pipeline, shared by the app screen and the floating button:
@@ -58,8 +58,16 @@ class Dictator(context: Context) {
     private fun recordLoop() {
         val minBuffer = AudioRecord.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val mic = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate,
+        val wanted = when (Settings.micSource(context)) {
+            "voice" -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+            "unprocessed" -> MediaRecorder.AudioSource.UNPROCESSED
+            else -> MediaRecorder.AudioSource.MIC
+        }
+        fun open(source: Int) = AudioRecord(source, sampleRate,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuffer * 2)
+        var mic = open(wanted)
+        // If the phone does not offer that preset, quietly fall back to the standard one.
+        if (mic.state != AudioRecord.STATE_INITIALIZED) { mic.release(); mic = open(MediaRecorder.AudioSource.MIC) }
         val chunk = ShortArray(sampleRate / 20)   // 50 ms at a time, like the Mac app
         mic.startRecording()
         while (isRecording) {
@@ -114,14 +122,14 @@ class Dictator(context: Context) {
         if (key.isEmpty())
             return Outcome(Settings.applyCorrections(raw, corrections),
                 "Not cleaned up: open Concha and tap \"Claude key\" to add your key.",
-                false, seconds, took(), model.name, raw, loudest)
+                false, seconds, took(), model.name, raw, loudest, samples)
         return try {
             val cleaned = Cleaner.clean(key, raw, Settings.vocabulary(context))
-            Outcome(Settings.applyCorrections(cleaned, corrections), "", true, seconds, took(), model.name, raw, loudest)
+            Outcome(Settings.applyCorrections(cleaned, corrections), "", true, seconds, took(), model.name, raw, loudest, samples)
         } catch (e: Exception) {
             Outcome(Settings.applyCorrections(raw, corrections),
                 "Cleanup failed (${e.message}), so this is the uncleaned text.",
-                false, seconds, took(), model.name, raw, loudest)
+                false, seconds, took(), model.name, raw, loudest, samples)
         }
     }
 }

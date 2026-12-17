@@ -6,6 +6,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -49,6 +52,8 @@ class TestActivity : Activity() {
     private val results = arrayOfNulls<Outcome>(5)
     private val resultViews = ArrayList<TextView>()
     private val buttons = ArrayList<Button>()
+    private val playButtons = ArrayList<Button>()
+    private var track: AudioTrack? = null
     private var active = -1                      // which sentence is being recorded or worked on
     private lateinit var summary: TextView
 
@@ -60,7 +65,7 @@ class TestActivity : Activity() {
             setPadding(48, 72, 48, 72)
         }
         column.addView(text("Accuracy test", 28f, Color.WHITE, bold = true))
-        column.addView(text("Model: ${Settings.model(this)}.  Tap Record, read the sentence exactly as written " +
+        column.addView(text("Model: ${Settings.model(this)}, microphone: ${Settings.micSource(this)}.  Tap Record, read the sentence exactly as written " +
             "(say the ums too), then tap Stop. Do all five, then tap Copy results and paste it to Claude. " +
             "Change the model in Settings to test another one.", 14f, muted))
         summary = text("", 15f, Color.WHITE, bold = true).apply { setPadding(0, 24, 0, 8) }
@@ -75,6 +80,13 @@ class TestActivity : Activity() {
             }
             buttons.add(b)
             column.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12 })
+            val play = Button(this).apply {
+                this.text = "▶ Play back what it heard"; setTextColor(Color.WHITE)
+                setBackgroundColor(Color.parseColor("#2E2E34")); visibility = android.view.View.GONE
+                setOnClickListener { results[i]?.audio?.let { play(it) } }
+            }
+            playButtons.add(play)
+            column.addView(play, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
             val r = text("", 14f, Color.parseColor("#CFCFD6"))
             resultViews.add(r)
             column.addView(r)
@@ -120,6 +132,7 @@ class TestActivity : Activity() {
         active = -1
         buttons.forEach { it.isEnabled = true; it.text = "Record" }
         buttons[i].text = "Record again"
+        playButtons[i].visibility = if (o.audio != null) android.view.View.VISIBLE else android.view.View.GONE
         render(i)
         updateSummary()
     }
@@ -139,6 +152,22 @@ class TestActivity : Activity() {
         for (x in 1..a.size) for (y in 1..b.size)
             d[x][y] = minOf(d[x - 1][y] + 1, d[x][y - 1] + 1, d[x - 1][y - 1] + if (a[x - 1] == b[y - 1]) 0 else 1)
         return maxOf(0, 100 - d[a.size][b.size] * 100 / a.size)
+    }
+
+    /** Plays the recording through the speaker so you can hear exactly what Whisper got. It stays on the phone. */
+    private fun play(samples: FloatArray) {
+        track?.release()
+        val t = AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                .setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+            .setBufferSizeInBytes(samples.size * 4)
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .build()
+        t.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+        t.play()
+        track = t
     }
 
     private fun rawScore(i: Int) = results[i]?.takeIf { it.text != null }?.let { score(prompts[i].spoken, it.raw) }
@@ -165,7 +194,7 @@ class TestActivity : Activity() {
         val clean = prompts.indices.mapNotNull { cleanScore(it) }
         val sb = StringBuilder()
         sb.append("CONCHA ACCURACY TEST\n")
-        sb.append("Model: ${Settings.model(this)}   Language: ${Settings.language(this).ifEmpty { "auto" }}\n")
+        sb.append("Model: ${Settings.model(this)}   Microphone: ${Settings.micSource(this)}   Language: ${Settings.language(this).ifEmpty { "auto" }}\n")
         if (raw.isNotEmpty())
             sb.append("Average: Whisper ${raw.average().toInt()}%, after cleanup ${clean.average().toInt()}%  (${raw.size} of 5)\n")
         for (i in done) {
@@ -189,6 +218,7 @@ class TestActivity : Activity() {
     }
 
     override fun onDestroy() {
+        track?.release()
         if (dictator.isRecording) dictator.stop { }
         super.onDestroy()
     }
