@@ -9,14 +9,21 @@ when a simple word works, and go one step at a time. Say what a command does bef
 asking them to run it.
 
 ## The rule that keeps us organized
-**Do not build phone or laptop features until the first test piece works.**
-The first test piece is `core/concha_clean.py`: audio file -> raw text -> cleaned
-text -> timings, on the owner's own recordings. Only after the owner confirms the
-cleaned output sounds right do we start `desktop/` or `android/`.
+Build in small steps and keep every step runnable. Do not start the phone app until the
+Mac app works.
+
+The first test piece (`core/concha_clean.py`: audio file -> raw text -> cleaned text ->
+timings) passed on the owner's own recordings, so the Mac app (`desktop/`) is now in
+progress. Mac app milestones, in order:
+1. Hold a hotkey, talk, release: record, transcribe, clean, copy to clipboard.
+2. Type the cleaned text where the cursor is.
+3. Menu-bar icon (listening indicator, quit).
+4. Package it as a double-clickable app.
+Only after the Mac app works do we start `android/` or other operating systems.
 
 ## Folder layout
 - `core/`    Shared voice-cleanup logic and the first test script. The "brain".
-- `desktop/` Laptop app (later). Placeholder only for now.
+- `desktop/` Laptop app, Mac first. In progress (see milestones above).
 - `android/` Android app (later). Placeholder only for now.
 
 ## Cleanup rules (the product's personality)

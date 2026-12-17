@@ -85,9 +85,11 @@ def load_whisper(model_name: str, backend: str):
                      f"Choose one of: {', '.join(MLX_MODELS)}")
         repo = MLX_MODELS[model_name]
 
-        def run(audio_path: Path) -> str:
-            # decode_audio reads many formats (wav, m4a...) without needing ffmpeg.
-            audio = decode_audio(str(audio_path), sampling_rate=16000)
+        def run(audio) -> str:
+            # `audio` is a file path, or already-recorded sound (16 kHz mono floats).
+            if isinstance(audio, (str, Path)):
+                # decode_audio reads many formats (wav, m4a...) without needing ffmpeg.
+                audio = decode_audio(str(audio), sampling_rate=16000)
             return mlx_whisper.transcribe(audio, path_or_hf_repo=repo)["text"].strip()
 
         try:
@@ -116,8 +118,11 @@ def load_whisper(model_name: str, backend: str):
             f"Details: {e}"
         )
 
-    def run(audio_path: Path) -> str:
-        segments, _info = model.transcribe(str(audio_path), vad_filter=True)
+    def run(audio) -> str:
+        # `audio` is a file path, or already-recorded sound (16 kHz mono floats).
+        if isinstance(audio, (str, Path)):
+            audio = str(audio)
+        segments, _info = model.transcribe(audio, vad_filter=True)
         # `segments` is produced lazily; joining it is what actually does the work.
         return " ".join(seg.text.strip() for seg in segments).strip()
 
