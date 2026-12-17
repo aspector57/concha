@@ -46,6 +46,9 @@ Do:
 - Remove filler words and sounds ("um", "uh", "er", "you know", "like" when it
   is just filler, "I mean" when it is just filler).
 - Remove stutters and accidental repeats ("I I think" -> "I think").
+- Keep an opening "so", "well" or "anyway" at the start of a sentence. It is part of how the
+  speaker talks, even when "um" or "uh" comes right after it
+  ("So, um, I was thinking" -> "So I was thinking").
 - Resolve self-corrections: keep only what the speaker finally meant, and drop
   the part they took back. A correction is often signalled by "no", "no wait",
   "actually", "I mean", "sorry" or "rather", and the speaker often repeats part
