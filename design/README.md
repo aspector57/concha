@@ -13,7 +13,7 @@ Sample words in them (Tomasz, Priya, kancha, the sizes 140 MB / 460 MB) are plac
 | Dictation log | `mockups/05-dictation-log.webp` (approved; on a flagged card the button should read "Unflag") | no |
 | Floating button states | not designed yet (idle faint grey, listening green, working orange; already built, just restyle) | no |
 | Accuracy test | `mockups/06-accuracy-test.webp` (approved; real screen has Part 1 and Part 2 and an average per part) | no |
-| Cleanup check | not designed; developer tool, keep current look for now | no |
+| Cleanup check | `mockups/07-cleanup-check.webp` (approved; the case names and results in it are made-up examples) | no |
 
 The owner wants to design everything first, then build it all. Do not start the rebuild until they say so.
 
