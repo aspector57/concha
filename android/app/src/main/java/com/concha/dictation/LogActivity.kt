@@ -6,8 +6,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -19,101 +21,130 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The dictation log screen: look back over the day, flag the ones that were wrong, copy a report. */
+/**
+ * The dictation log screen (look saved in design/mockups/05-dictation-log.webp): look back over the day,
+ * flag the ones that were wrong, add a note, copy a report to paste into a chat.
+ */
 class LogActivity : Activity() {
 
-    private val orange = Color.parseColor("#E8571A")
-    private val muted = Color.parseColor("#9A9AA3")
+    private val orange = Ui.orange
+    private val d = { v: Int -> Ui.dp(this, v) }
     private var flaggedOnly = false
     private lateinit var list: LinearLayout
     private lateinit var summary: TextView
+    private lateinit var flaggedButton: Button
+
+    // Friendly names for common apps. Anything else is looked up on the phone, then shortened.
+    private val knownApps = mapOf(
+        "com.google.android.gm" to "Gmail", "com.microsoft.office.outlook" to "Outlook",
+        "com.samsung.android.email.provider" to "Samsung Email", "com.google.android.apps.messaging" to "Messages",
+        "com.samsung.android.messaging" to "Messages", "com.Slack" to "Slack", "com.whatsapp" to "WhatsApp",
+        "org.telegram.messenger" to "Telegram", "com.google.android.keep" to "Keep",
+        "com.sec.android.app.sbrowser" to "Samsung Internet", "com.android.chrome" to "Chrome",
+        "com.google.android.apps.docs" to "Docs", "com.samsung.android.app.notes" to "Samsung Notes",
+        "com.facebook.orca" to "Messenger", "com.instagram.android" to "Instagram",
+        "com.discord" to "Discord", "com.microsoft.teams" to "Teams", "com.google.android.apps.chat" to "Chat"
+    )
+
+    private fun appName(pkg: String): String {
+        knownApps[pkg]?.let { return it }
+        try {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            return packageManager.getApplicationLabel(info).toString()
+        } catch (e: Exception) { /* Android may hide other apps from us; fall through */ }
+        return if (pkg == "unknown" || pkg.isBlank()) "unknown app"
+               else pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Ui.bg
+        window.navigationBarColor = Ui.bg
+
         val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(40, 60, 40, 60)
-            setBackgroundColor(Color.parseColor("#14141A"))
+            orientation = LinearLayout.VERTICAL; setPadding(d(20), d(4), d(20), d(24))
         }
-        column.addView(TextView(this).apply {
-            text = "Dictation log"; textSize = 24f; setTextColor(Color.WHITE)
-        })
-        summary = TextView(this).apply { textSize = 14f; setTextColor(muted); setPadding(0, 8, 0, 16) }
+        summary = Ui.body(this, "", 15f).apply { setPadding(0, 0, 0, d(12)) }
         column.addView(summary)
 
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        bar.addView(button("Copy all") { copy(false) }, weight())
-        bar.addView(button("Copy flagged") { copy(true) }, weight())
-        column.addView(bar)
-        val bar2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val only = button("Show flagged only") { }
-        only.setOnClickListener {
-            flaggedOnly = !flaggedOnly
-            only.text = if (flaggedOnly) "Show all" else "Show flagged only"
-            refresh()
+        // Pill buttons that wrap onto a second line if needed.
+        val pills = FlowLayout(this, d(8))
+        pills.addView(Ui.outlineButton(this, "Copy all").apply { setOnClickListener { copy(false) } })
+        pills.addView(Ui.outlineButton(this, "Copy flagged").apply { setOnClickListener { copy(true) } })
+        flaggedButton = Ui.outlineButton(this, "Flagged only").apply {
+            setOnClickListener { flaggedOnly = !flaggedOnly; refresh() }
         }
-        bar2.addView(only, weight())
-        bar2.addView(button("Clear log") { confirmClear() }, weight())
-        column.addView(bar2)
+        pills.addView(flaggedButton)
+        pills.addView(Ui.outlineButton(this, "Clear log").apply { setOnClickListener { confirmClear() } })
+        column.addView(pills, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = d(16) })
 
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 16, 0, 0) }
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(list)
-        column.addView(button("Back") { finish() })
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.parseColor("#14141A")); addView(column) })
+
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.bg) }
+        page.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(d(20), d(24), d(20), d(12))
+            addView(Ui.icon(this@LogActivity, R.drawable.ic_back, Color.WHITE, 26).apply {
+                setPadding(d(4), d(4), d(4), d(4)); setOnClickListener { finish() }
+            })
+            addView(TextView(this@LogActivity).apply {
+                text = "Dictation log"; textSize = 28f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                setPadding(d(14), 0, 0, 0)
+            })
+        })
+        page.addView(ScrollView(this).apply { addView(column) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(page)
     }
 
     override fun onResume() { super.onResume(); refresh() }
 
-    private fun weight() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        .apply { setMargins(6, 6, 6, 6) }
-
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#2E2E34"))
-        setOnClickListener { onClick() }
-    }
-
     private fun refresh() {
         val all = DictationLog.all(this)
         val shown = if (flaggedOnly) all.filter { it.flagged } else all
-        val state = if (Settings.logOn(this)) "The log is ON." else "The log is OFF: turn it on in Settings."
-        summary.text = "$state ${all.size} saved, ${all.count { it.flagged }} flagged. " +
-            "Only the text, only on this phone. Entries older than 14 days are deleted."
+        flaggedButton.text = if (flaggedOnly) "Show all" else "Flagged only"
+        summary.text = if (!Settings.logOn(this))
+            "The log is off. Turn it on in Settings, then tap Save. ${all.size} saved so far."
+        else "${all.size} saved, ${all.count { it.flagged }} flagged. Text only, only on this phone."
+
         list.removeAllViews()
         if (shown.isEmpty()) {
-            list.addView(TextView(this).apply {
-                text = if (all.isEmpty()) "Nothing yet. Dictate with the floating logo and it shows up here."
-                       else "No flagged entries."
-                setTextColor(muted); textSize = 15f
-            })
+            list.addView(Ui.body(this, if (all.isEmpty()) "Nothing yet. Dictate with the floating logo and it shows up here."
+                                      else "No flagged entries.", 15f))
             return
         }
-        val fmt = SimpleDateFormat("EEE d MMM, HH:mm:ss", Locale.getDefault())
+        val fmt = SimpleDateFormat("EEE HH:mm", Locale.getDefault())
         for (e in shown) list.addView(card(e, fmt))
     }
 
     private fun card(e: DictationLog.Entry, fmt: SimpleDateFormat): View {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(24, 20, 24, 20)
-            setBackgroundColor(if (e.flagged) Color.parseColor("#3A2418") else Color.parseColor("#1E1E26"))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 8, 0, 8) }
+        val card = if (e.flagged) Ui.card(this, Color.parseColor("#2A1A12"), orange) else Ui.card(this)
+        val header = TextView(this).apply {
+            text = fmt.format(Date(e.time)) + " | " + appName(e.app) + (if (e.emailMode) " | email mode" else "")
+            textSize = 15f; setTextColor(Ui.muted)
         }
-        box.addView(TextView(this).apply {
-            text = fmt.format(Date(e.time)) + "  |  " + e.app + (if (e.emailMode) "  |  email mode" else "")
-            textSize = 12f; setTextColor(muted)
+        val flag = TextView(this).apply {
+            text = "FLAGGED"; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = Ui.shape(this@LogActivity, orange, 12)
+            setPadding(d(12), d(5), d(12), d(5))
+        }
+        card.addView(Ui.row(this, header, if (e.flagged) flag else null))
+        card.addView(Ui.body(this, "Whisper heard", 14f).apply { setPadding(0, d(12), 0, 0) })
+        card.addView(Ui.body(this, e.heard, 16f, Color.parseColor("#B5B5BE")))
+        card.addView(Ui.body(this, "Concha typed", 14f).apply { setPadding(0, d(12), 0, 0) })
+        card.addView(Ui.body(this, e.typed, 17f, Color.WHITE))
+        if (!e.cleaned) card.addView(Ui.body(this, "(not cleaned up)", 13f).apply { setPadding(0, d(4), 0, 0) })
+        if (e.note.isNotBlank()) card.addView(Ui.body(this, e.note, 17f, orange).apply { setPadding(0, d(10), 0, 0) })
+
+        val buttons = FlowLayout(this, d(8)).apply { setPadding(0, d(14), 0, 0) }
+        buttons.addView(Ui.outlineButton(this, if (e.flagged) "Unflag" else "Flag as wrong").apply {
+            setOnClickListener { DictationLog.update(this@LogActivity, e.id, !e.flagged, e.note); refresh() }
         })
-        box.addView(TextView(this).apply {
-            text = "Whisper heard:\n${e.heard}"; textSize = 14f; setTextColor(Color.parseColor("#C8C8D0")); setPadding(0, 8, 0, 4)
+        buttons.addView(Ui.outlineButton(this, if (e.note.isBlank()) "Add a note" else "Edit note").apply {
+            setOnClickListener { editNote(e) }
         })
-        box.addView(TextView(this).apply {
-            text = "Concha typed:\n${e.typed}"; textSize = 15f; setTextColor(Color.WHITE); setPadding(0, 4, 0, 4)
-        })
-        if (e.note.isNotBlank()) box.addView(TextView(this).apply {
-            text = "My note: ${e.note}"; textSize = 14f; setTextColor(orange)
-        })
-        box.addView(button(if (e.flagged) "Unflag" else "Flag as wrong") {
-            DictationLog.update(this, e.id, !e.flagged, e.note); refresh()
-        })
-        box.addView(button(if (e.note.isBlank()) "Add a note" else "Edit note") { editNote(e) })
-        return box
+        card.addView(buttons)
+        return card
     }
 
     private fun editNote(e: DictationLog.Entry) {
@@ -135,7 +166,7 @@ class LogActivity : Activity() {
         if (entries.isEmpty()) { Toast.makeText(this, "Nothing to copy.", Toast.LENGTH_SHORT).show(); return }
         val title = if (flaggedOnlyReport) "CONCHA DICTATION LOG: flagged" else "CONCHA DICTATION LOG: everything"
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Concha log", DictationLog.report(entries, title)))
+        cm.setPrimaryClip(ClipData.newPlainText("Concha log", DictationLog.report(entries, title) { appName(it) }))
         Toast.makeText(this, "Copied ${entries.size} entries", Toast.LENGTH_SHORT).show()
     }
 

@@ -81,11 +81,11 @@ object DictationLog {
     }
 
     /** A readable report of [entries], ready to paste into a chat. */
-    fun report(entries: List<Entry>, title: String): String {
+    fun report(entries: List<Entry>, title: String, nameOf: (String) -> String = { it }): String {
         val fmt = SimpleDateFormat("EEE d MMM, HH:mm:ss", Locale.getDefault())
         val sb = StringBuilder("$title (${entries.size})\n")
         for ((i, e) in entries.withIndex()) {
-            sb.append("\n${i + 1}. ${fmt.format(Date(e.time))}  app: ${e.app}  model: ${e.model}")
+            sb.append("\n${i + 1}. ${fmt.format(Date(e.time))}  app: ${nameOf(e.app)}  model: ${e.model}")
             if (e.emailMode) sb.append("  (email mode)")
             if (e.flagged) sb.append("  [FLAGGED]")
             sb.append("\n   Whisper heard: ${e.heard}\n   Concha typed:  ${e.typed}")

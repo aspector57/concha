@@ -10,7 +10,7 @@ Sample words in them (Tomasz, Priya, kancha, the sizes 140 MB / 460 MB) are plac
 | Main screen | `mockups/01-main-screen.jpg` (approved) | BUILT in 0.13.0 (shared look in `Ui.kt`; a "Add your Claude key" card shows only when no key is saved, until the key moves into Settings) |
 | Settings, top half | `mockups/02-settings-top.webp` (approved) | BUILT in 0.13.1 |
 | Settings, bottom half | `mockups/04-settings-bottom-FINAL.webp` (approved; `03-...OLD...` is the replaced arrow-text version) | BUILT in 0.13.1 (Claude key now lives in Settings) |
-| Dictation log | `mockups/05-dictation-log.webp` (approved; on a flagged card the button should read "Unflag") | no |
+| Dictation log | `mockups/05-dictation-log.webp` (approved) | BUILT in 0.13.4 |
 | Floating button states | not designed yet (idle faint grey, listening green, working orange; already built, just restyle) | no |
 | Accuracy test | `mockups/06-accuracy-test.webp` (approved; real screen has Part 1 and Part 2 and an average per part) | no |
 | Cleanup check | `mockups/07-cleanup-check.webp` (approved; the case names and results in it are made-up examples) | no |
