@@ -504,6 +504,10 @@ class SettingsActivity : Activity() {
         val msg = if (kept == typed) "Saved. $kept correction${if (kept == 1) "" else "s"}."
                   else "Saved, but only $kept of $typed corrections were kept. Each row needs both sides, and they must differ."
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-        finish()
+        // Stay on this screen (so you can keep adding words); the back arrow leaves.
+        if (newKey.isNotEmpty()) {
+            keyField.setText(""); keyField.hint = "••••••••••••••••••••"; keyChip.visibility = View.VISIBLE
+        }
+        currentFocus?.clearFocus()
     }
 }
