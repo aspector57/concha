@@ -41,7 +41,7 @@ class MainActivity : Activity() {
     private lateinit var lastSummary: TextView
     private lateinit var lastChips: LinearLayout
     private lateinit var lastToggle: ImageView
-    private lateinit var button: Button
+    private lateinit var button: PrimaryButton
     private lateinit var status: TextView
     private lateinit var wave: WaveformView
     private lateinit var bubbleSwitch: Switch
@@ -98,7 +98,7 @@ class MainActivity : Activity() {
         quick.addView(button, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, d(14), 0, 0) })
         status = Ui.body(this, "", 14f).apply { setPadding(0, d(12), 0, 0); visibility = View.GONE }
         quick.addView(status)
-        wave = WaveformView(this)
+        wave = WaveformView(this).apply { level = { dictator.level } }
         quick.addView(wave, LinearLayout.LayoutParams(-1, d(32)).apply { setMargins(0, d(14), 0, 0) })
         column.addView(quick)
 

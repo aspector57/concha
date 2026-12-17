@@ -52,7 +52,7 @@ change and rebuilds it.
 
 ## Visual redesign (Android, planned)
 Mockups and decisions are in `design/` (`design/README.md` lists status, decisions and prompts). The designs
-are finished; the screens are being rebuilt one at a time (shared look in `Ui.kt`). Main screen done in 0.13.0.
+are finished; the screens are being rebuilt one at a time (shared look in `Ui.kt`). Main screen done in 0.13.0, Settings in 0.13.1 (Claude key is now a Settings card; the main screen only shows an "Add your Claude key" reminder when none is saved). Waveform moves with the live mic loudness (`Dictator.level`).
 The floating button keeps its current look (owner is happy with it).
 
 ## Folder layout

@@ -31,6 +31,8 @@ class Dictator(context: Context) {
 
     @Volatile var isRecording = false; private set
     @Volatile var isWorking = false; private set
+    /** How loud it is right now (0 to about 0.3), for the moving sound-wave on the main screen. */
+    @Volatile var level = 0.0; private set
 
     // Words Whisper tends to invent out of faint noise (same idea as the Mac app).
     private val phantoms = setOf("thank you", "thanks for watching", "you", "bye", "thanks")
@@ -81,10 +83,12 @@ class Dictator(context: Context) {
             for (i in 0 until n) { val v = chunk[i] / 32768.0; audio.add(v.toFloat()); sum += v * v }
             val rms = sqrt(sum / n)
             loudest = maxOf(loudest, rms)
+            level = rms
             if (rms > 0.012) loudSlices++
         }
         mic.stop()
         mic.release()
+        level = 0.0
     }
 
     /** Stops listening and works on it in the background. [onResult] runs on a background thread. */
