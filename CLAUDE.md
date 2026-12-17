@@ -18,8 +18,12 @@ progress. Mac app milestones, in order:
 1. Hold a hotkey, talk, release: record, transcribe, clean, copy to clipboard.
 2. Type the cleaned text where the cursor is (built: paste via Cmd+V, clipboard restored).
 3. Menu-bar icon (listening indicator, quit). Built: `desktop/concha_menubar.py`, using
-   the owner's logo from `assets/`. Needs the Terminal window kept open until step 4.
-4. Package it as a double-clickable app.
+   the owner's logo from `assets/`.
+4. Package it as a double-clickable app. Done: `desktop/build_standalone.sh` builds a
+   self-contained `Concha.app` (Apple-chip Macs only; settings live in
+   `~/Library/Application Support/Concha/.env`, log in `~/Library/Logs/Concha.log`).
+   The owner's copy is in /Applications. Every rebuild is a new app to macOS, so the
+   Accessibility and Input Monitoring entries must be removed and re-added after a rebuild.
 Only after the Mac app works do we start `android/` or other operating systems.
 
 ## Folder layout
