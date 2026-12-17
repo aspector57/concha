@@ -97,6 +97,36 @@ class Dictator(context: Context) {
         }
     }
 
+    /**
+     * Like [stop], but only returns what Whisper heard: no Claude, no corrections. Used by
+     * "Teach a word". [onResult] gets the heard text (or null plus a plain reason). Runs on a background thread.
+     */
+    fun stopRawOnly(onResult: (heard: String?, note: String) -> Unit) {
+        if (!isRecording) return
+        isRecording = false
+        isWorking = true
+        thread {
+            recorder?.join()
+            var heard: String? = null
+            var note = ""
+            try {
+                if (loudSlices < 4) {
+                    note = "Didn't hear anything."
+                } else {
+                    val model = SpeechModel.get(context)
+                    val language = if (model.name.endsWith(".en")) "en" else Settings.language(context)
+                    val text = model.transcribe(audio.toFloatArray(), language)
+                        .trim(' ', '.', ',', '!', '?', ';', ':', '"', '\'')
+                    if (text.isBlank() || text.lowercase() in phantoms) note = "Didn't catch a word." else heard = text
+                }
+            } catch (e: Exception) {
+                note = "Problem: ${e.message}"
+            }
+            isWorking = false
+            onResult(heard, note)
+        }
+    }
+
     private fun process(): Outcome {
         val started = System.currentTimeMillis()
         val seconds = audio.size / sampleRate.toDouble()

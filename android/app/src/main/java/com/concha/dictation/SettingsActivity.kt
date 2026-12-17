@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -37,6 +39,14 @@ class SettingsActivity : Activity() {
     private lateinit var languageSpinner: Spinner
     private lateinit var wordsField: EditText
     private lateinit var correctionsField: EditText
+
+    // Teach a word
+    private val dictator by lazy { Dictator(this) }
+    private lateinit var teachButton: Button
+    private lateinit var teachStatus: TextView
+    private lateinit var heardField: EditText
+    private lateinit var writeField: EditText
+    private var teachState = 0            // 0 = idle, 1 = recording, 2 = working
 
     private val micButtons = LinkedHashMap<String, Button>()
     private var chosenMic = "standard"
@@ -106,6 +116,25 @@ class SettingsActivity : Activity() {
         correctionsField = box(Settings.correctionsText(this), "Zack -> Zach")
         column.addView(correctionsField)
 
+        // --- Teach a word ---
+        column.addView(heading("Teach Concha a word"))
+        column.addView(label("Tap Record and say the word or name the way you normally do. Concha shows what it heard. Type how it should be written, then tap Add. It goes into Corrections above.", 14f, muted))
+        teachButton = Button(this).apply {
+            text = "● Record a word"; setTextColor(Color.WHITE); setBackgroundColor(orange)
+            setOnClickListener { onTeachButton() }
+        }
+        column.addView(teachButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
+        teachStatus = label("", 14f, muted)
+        column.addView(teachStatus)
+        heardField = oneLine("What it heard")
+        writeField = oneLine("How it should be written")
+        column.addView(heardField)
+        column.addView(writeField)
+        column.addView(Button(this).apply {
+            text = "Add correction"; setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#2E2E34"))
+            setOnClickListener { addTaught() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
+
         // --- Buttons ---
         column.addView(Button(this).apply {
             text = "Save"; textSize = 17f; setTextColor(Color.WHITE); setBackgroundColor(orange)
@@ -139,6 +168,74 @@ class SettingsActivity : Activity() {
         setBackgroundColor(panel); setPadding(24, 24, 24, 24)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         minLines = 4; gravity = Gravity.TOP or Gravity.START
+    }
+
+    private fun oneLine(hint: String) = EditText(this).apply {
+        this.hint = hint
+        setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#55555C"))
+        setBackgroundColor(panel); setPadding(24, 24, 24, 24)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        setSingleLine(true)
+    }
+
+    private fun onTeachButton() {
+        when (teachState) {
+            1 -> {                                            // Stop and see what Whisper heard
+                teachState = 2
+                teachButton.text = "Working..."; teachButton.isEnabled = false
+                teachStatus.text = "Listening back..."
+                dictator.stopRawOnly { heard, note ->
+                    runOnUiThread {
+                        teachState = 0
+                        teachButton.text = "● Record a word"; teachButton.isEnabled = true
+                        if (heard == null) {
+                            teachStatus.text = note
+                        } else {
+                            heardField.setText(heard)
+                            teachStatus.text = "It heard: $heard\nNow type how it should be written, then tap Add."
+                            writeField.requestFocus()
+                        }
+                    }
+                }
+            }
+            0 -> {
+                if (downloading) { teachStatus.text = "Wait for the download to finish first."; return }
+                if (!SpeechModel.get(this).isDownloaded()) {
+                    teachStatus.text = "The saved speech model isn't downloaded yet. Save your model choice first."; return
+                }
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 3); return
+                }
+                val problem = dictator.start()
+                if (problem != null) { teachStatus.text = problem; return }
+                teachState = 1
+                teachButton.text = "■ Stop"
+                teachStatus.text = "Listening... say the word, then tap Stop."
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        teachStatus.text = if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            "Microphone allowed. Tap Record again." else "Concha needs the microphone to hear you."
+    }
+
+    private fun addTaught() {
+        val heard = heardField.text.toString().trim()
+        val write = writeField.text.toString().trim()
+        if (heard.isEmpty() || write.isEmpty()) { Toast.makeText(this, "Fill in both boxes first.", Toast.LENGTH_SHORT).show(); return }
+        if (heard.equals(write, ignoreCase = true)) { Toast.makeText(this, "Those are the same, nothing to fix.", Toast.LENGTH_SHORT).show(); return }
+        val existing = correctionsField.text.toString().trimEnd()
+        val updated = (if (existing.isEmpty()) "" else existing + "\n") + "$heard -> $write"
+        correctionsField.setText(updated)
+        Settings.setCorrectionsText(this, updated)         // saved right away, so it is not lost
+        heardField.setText(""); writeField.setText("")
+        teachStatus.text = "Added: $heard -> $write"
+    }
+
+    override fun onDestroy() {
+        if (dictator.isRecording) dictator.stopRawOnly { _, _ -> }
+        super.onDestroy()
     }
 
     private fun refreshMicButtons() {
