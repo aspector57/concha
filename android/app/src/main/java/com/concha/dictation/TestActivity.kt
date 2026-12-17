@@ -26,7 +26,8 @@ import android.widget.Toast
 class TestActivity : Activity() {
 
     /** [spoken] is what you read out loud. [ideal] is what a perfect cleanup should give. */
-    private data class Prompt(val title: String, val spoken: String, val ideal: String)
+    private data class Prompt(val title: String, val spoken: String, val ideal: String, val part: Int = 1)
+    private val partNames = mapOf(1 to "The basics", 2 to "Messy talking")
 
     private val prompts = listOf(
         Prompt("Plain sentence",
@@ -43,13 +44,32 @@ class TestActivity : Activity() {
             "So I was thinking that we could order the pizza before the game starts."),
         Prompt("Casual question",
             "Hey, can you grab the keys before you leave? I think they're on the kitchen counter, but I'm not totally sure.",
-            "Hey, can you grab the keys before you leave? I think they're on the kitchen counter, but I'm not totally sure.")
+            "Hey, can you grab the keys before you leave? I think they're on the kitchen counter, but I'm not totally sure."),
+        // ---- Part 2: messy talking. The "ideal" is what a good cleanup should give. ----
+        Prompt("Store, no wait, pharmacy",
+            "So I'm going to the store, no wait, the pharmacy, and then I'll swing by your place around six, I mean seven.",
+            "So I'm going to the pharmacy, and then I'll swing by your place around seven.", 2),
+        Prompt("Left, no, right",
+            "Turn left at the light, no, right at the light, and then it's the second building on the left.",
+            "Turn right at the light, and then it's the second building on the left.", 2),
+        Prompt("Tuesday, no, Wednesday",
+            "The meeting is on Tuesday, no, Wednesday at three.",
+            "The meeting is on Wednesday at three.", 2),
+        Prompt("Stutters and repeats",
+            "I I think we should, we should probably, um, probably call them back before before lunch.",
+            "I think we should probably call them back before lunch.", 2),
+        Prompt("A list that should stay as is",
+            "We could meet Tuesday or Wednesday, whichever works for you.",
+            "We could meet Tuesday or Wednesday, whichever works for you.", 2),
+        Prompt("Filler: like",
+            "Yeah so basically what I'm trying to say is, like, we need to move faster on this.",
+            "Yeah, so basically what I'm trying to say is we need to move faster on this.", 2)
     )
 
     private val orange = Color.parseColor("#E8571A")
     private val muted = Color.parseColor("#9A9AA3")
     private val dictator by lazy { Dictator(this) }
-    private val results = arrayOfNulls<Outcome>(5)
+    private val results = arrayOfNulls<Outcome>(prompts.size)
     private val resultViews = ArrayList<TextView>()
     private val buttons = ArrayList<Button>()
     private val playButtons = ArrayList<Button>()
@@ -66,12 +86,14 @@ class TestActivity : Activity() {
         }
         column.addView(text("Accuracy test", 28f, Color.WHITE, bold = true))
         column.addView(text("Model: ${Settings.model(this)}, microphone: ${Settings.micSource(this)}.  Tap Record, read the sentence exactly as written " +
-            "(say the ums too), then tap Stop. Do all five, then tap Copy results and paste it to Claude. " +
+            "(say the ums too), then tap Stop. Do as many as you like, then tap Copy results and paste it to Claude. " +
             "Change the model in Settings to test another one.", 14f, muted))
         summary = text("", 15f, Color.WHITE, bold = true).apply { setPadding(0, 24, 0, 8) }
         column.addView(summary)
 
         prompts.forEachIndexed { i, p ->
+            if (i == 0 || p.part != prompts[i - 1].part)
+                column.addView(text("Part ${p.part}: ${partNames[p.part]}", 22f, Color.WHITE, bold = true).apply { setPadding(0, 72, 0, 0) })
             column.addView(text("${i + 1}. ${p.title}", 17f, orange, bold = true).apply { setPadding(0, 48, 0, 8) })
             column.addView(text("“${p.spoken}”", 17f, Color.WHITE))
             val b = Button(this).apply {
@@ -183,23 +205,25 @@ class TestActivity : Activity() {
             "After cleanup: ${o.text}\n  → ${cleanScore(i)}% match to the ideal result  (${seconds(o.totalSeconds)} s)"
     }
 
-    private fun updateSummary() {
-        val raw = prompts.indices.mapNotNull { rawScore(it) }
-        val clean = prompts.indices.mapNotNull { cleanScore(it) }
-        summary.text = if (raw.isEmpty()) "" else
-            "Average so far: Whisper ${raw.average().toInt()}%, after cleanup ${clean.average().toInt()}%  (${raw.size} of 5 done)"
-    }
+    /** One line per part: the average Whisper score and after-cleanup score for the sentences done so far. */
+    private fun averages(): String =
+        prompts.map { it.part }.distinct().mapNotNull { part ->
+            val all = prompts.indices.filter { prompts[it].part == part }
+            val done = all.filter { rawScore(it) != null }
+            if (done.isEmpty()) null else
+                "Part $part (${partNames[part]}): Whisper ${done.mapNotNull { rawScore(it) }.average().toInt()}%, " +
+                "after cleanup ${done.mapNotNull { cleanScore(it) }.average().toInt()}%  (${done.size} of ${all.size} done)"
+        }.joinToString("\n")
+
+    private fun updateSummary() { summary.text = averages() }
 
     private fun copyReport() {
         val done = prompts.indices.filter { results[it] != null }
         if (done.isEmpty()) { Toast.makeText(this, "Record at least one sentence first.", Toast.LENGTH_SHORT).show(); return }
-        val raw = prompts.indices.mapNotNull { rawScore(it) }
-        val clean = prompts.indices.mapNotNull { cleanScore(it) }
         val sb = StringBuilder()
         sb.append("CONCHA ACCURACY TEST\n")
         sb.append("Model: ${Settings.model(this)}   Microphone: ${Settings.micSource(this)}   Language: ${Settings.language(this).ifEmpty { "auto" }}\n")
-        if (raw.isNotEmpty())
-            sb.append("Average: Whisper ${raw.average().toInt()}%, after cleanup ${clean.average().toInt()}%  (${raw.size} of 5)\n")
+        averages().takeIf { it.isNotEmpty() }?.let { sb.append(it).append("\n") }
         for (i in done) {
             val o = results[i]!!
             sb.append("\n--- ${i + 1}. ${prompts[i].title} ---\n")
