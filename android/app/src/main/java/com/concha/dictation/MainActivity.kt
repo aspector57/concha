@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private val orange = Color.parseColor("#E8571A")
     private val muted = Color.parseColor("#9A9AA3")
 
+    private lateinit var debugText: TextView
     private lateinit var button: Button
     private lateinit var status: TextView
     private lateinit var bubbleButton: Button
@@ -62,6 +63,10 @@ class MainActivity : Activity() {
             setPadding(0, 24, 0, 40)
         }
         layout.addView(status)
+        debugText = TextView(this).apply {
+            textSize = 12f; setTextColor(Color.parseColor("#7D7D86")); setPadding(0, 0, 0, 32)
+        }
+        layout.addView(debugText)
         button = Button(this).apply {
             text = "Start talking"; textSize = 18f
             setTextColor(Color.WHITE); setBackgroundColor(orange)
@@ -102,6 +107,7 @@ class MainActivity : Activity() {
         super.onResume()
         model = SpeechModel.get(this)      // may have been switched in Settings
         refreshControls()
+        Dictator.last?.let { showDebug(it) }     // e.g. a dictation made with the floating logo
     }
 
     private fun link(onClick: () -> Unit) = TextView(this).apply {
@@ -177,7 +183,19 @@ class MainActivity : Activity() {
         button.text = "Stop"; status.text = "Listening..."
     }
 
+    /** Debug view: what Whisper heard word for word, next to what came out after cleanup. */
+    private fun showDebug(o: Outcome) {
+        val language = if (o.model.endsWith(".en")) "en" else com.concha.dictation.Settings.language(this).ifEmpty { "auto" }
+        debugText.text = "DEBUG: last dictation\n" +
+            "Model: ${o.model}, language: $language\n" +
+            "Heard %.1f s, loudest moment %.3f, total %.1f s\n\n".format(o.speechSeconds, o.loudest, o.totalSeconds) +
+            "Whisper heard:\n${o.raw.ifEmpty { "(nothing)" }}\n\n" +
+            "After cleanup and corrections:\n${o.text ?: "(nothing)"}" +
+            (if (o.note.isEmpty()) "" else "\n\nNote: ${o.note}")
+    }
+
     private fun showOutcome(o: Outcome) {
+        showDebug(o)
         button.text = "Start talking"; button.isEnabled = true
         val text = o.text
         if (text == null) { status.text = o.note; return }

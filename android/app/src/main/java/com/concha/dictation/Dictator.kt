@@ -11,7 +11,8 @@ import kotlin.math.sqrt
 
 /** What came out of one dictation. [text] is null when there is nothing to type. */
 data class Outcome(val text: String?, val note: String, val cleaned: Boolean = false,
-                   val speechSeconds: Double = 0.0, val totalSeconds: Double = 0.0, val model: String = "")
+                   val speechSeconds: Double = 0.0, val totalSeconds: Double = 0.0, val model: String = "",
+                   val raw: String = "", val loudest: Double = 0.0)
 
 /**
  * The whole dictation pipeline, shared by the app screen and the floating button:
@@ -31,6 +32,11 @@ class Dictator(context: Context) {
 
     // Words Whisper tends to invent out of faint noise (same idea as the Mac app).
     private val phantoms = setOf("thank you", "thanks for watching", "you", "bye", "thanks")
+
+    companion object {
+        /** The most recent dictation, from either the button or the floating logo. */
+        @Volatile var last: Outcome? = null
+    }
 
     fun savedKey(): String =
         context.getSharedPreferences("concha", Context.MODE_PRIVATE).getString("claude_key", "") ?: ""
@@ -77,6 +83,7 @@ class Dictator(context: Context) {
         thread {
             recorder?.join()
             val outcome = try { process() } catch (e: Exception) { Outcome(null, "Problem: ${e.message}") }
+            last = outcome            // kept so the main screen can show it (debug view)
             isWorking = false
             onResult(outcome)
         }
@@ -107,14 +114,14 @@ class Dictator(context: Context) {
         if (key.isEmpty())
             return Outcome(Settings.applyCorrections(raw, corrections),
                 "Not cleaned up: open Concha and tap \"Claude key\" to add your key.",
-                false, seconds, took(), model.name)
+                false, seconds, took(), model.name, raw, loudest)
         return try {
             val cleaned = Cleaner.clean(key, raw, Settings.vocabulary(context))
-            Outcome(Settings.applyCorrections(cleaned, corrections), "", true, seconds, took(), model.name)
+            Outcome(Settings.applyCorrections(cleaned, corrections), "", true, seconds, took(), model.name, raw, loudest)
         } catch (e: Exception) {
             Outcome(Settings.applyCorrections(raw, corrections),
                 "Cleanup failed (${e.message}), so this is the uncleaned text.",
-                false, seconds, took(), model.name)
+                false, seconds, took(), model.name, raw, loudest)
         }
     }
 }
