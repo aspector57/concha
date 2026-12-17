@@ -245,16 +245,34 @@ class Dictation:
         self.busy = False
         self.last_text = ""
         self.backend = None
+        self.language = None  # set by apply_settings()
+        self.vocabulary = []
 
     def load(self) -> None:
         """Load the speech model and connect to Claude. Slow, so done once."""
         self.on_state("loading")
         self.backend = core.pick_backend(self.speech_backend, self.whisper_model)
         self.transcribe = core.load_whisper(self.whisper_model, self.backend)
+        self._push_speech_settings()
         self.client = core.make_client()
         self.recorder = Recorder()
         self.ready = True
         self.on_state("idle")
+
+    def apply_settings(self, settings: dict) -> None:
+        """Use the user's settings (word list, language). Safe to call any time."""
+        import concha_settings as cs
+
+        self.language = cs.whisper_language(settings)
+        self.vocabulary = list(settings.get("words", []))
+        self.hint = cs.whisper_hint(self.vocabulary)
+        if self.ready:
+            self._push_speech_settings()
+
+    def _push_speech_settings(self) -> None:
+        if hasattr(self, "transcribe"):
+            self.transcribe.language = self.language
+            self.transcribe.hint = getattr(self, "hint", None)
 
     def key_down(self) -> None:
         if not self.ready or self.recording or self.busy:
@@ -289,11 +307,11 @@ class Dictation:
             start = time.perf_counter()
             raw = self.transcribe(audio)
             t_stt = time.perf_counter() - start
-            if not raw:
-                self.log("(no speech heard)")
+            if not raw or raw.lower().startswith("vocabulary:"):
+                self.log("(no speech heard)")  # (an echoed word-list hint also means silence)
                 return
             mid = time.perf_counter()
-            cleaned = core.clean(self.client, raw, self.cleanup_model)
+            cleaned = core.clean(self.client, raw, self.cleanup_model, self.vocabulary)
             t_clean = time.perf_counter() - mid
             self.last_text = cleaned
             if self.autotype:
@@ -359,6 +377,9 @@ def main() -> None:
         autotype = False
 
     app = Dictation(args.whisper_model, args.speech_backend, args.cleanup_model, autotype)
+    import concha_settings as cs
+
+    app.apply_settings(cs.load_settings(SUPPORT_DIR / "settings.json"))
     print("Loading the speech model (a few seconds)...")
     app.load()
     print(f"Ready. Speech engine: {app.backend} / {args.whisper_model}. Cleanup: {args.cleanup_model}")

@@ -71,6 +71,20 @@ def pick_backend(requested: str, model_name: str) -> str:
     return "faster-whisper"
 
 
+def _speech_options(run) -> dict:
+    """Extra choices for one transcription, read from the settings on `run`.
+
+    The app can change `run.language` (e.g. "en", or None to let Whisper detect it) and
+    `run.hint` (a short text with the user's names) at any time, without reloading.
+    """
+    options = {}
+    if getattr(run, "language", None):
+        options["language"] = run.language  # skips Whisper's language guess
+    if getattr(run, "hint", None):
+        options["initial_prompt"] = run.hint  # helps it spell the user's names
+    return options
+
+
 def load_whisper(model_name: str, backend: str):
     """Load the speech model into memory and return a function that transcribes.
 
@@ -92,7 +106,9 @@ def load_whisper(model_name: str, backend: str):
             if isinstance(audio, (str, Path)):
                 # decode_audio reads many formats (wav, m4a...) without needing ffmpeg.
                 audio = decode_audio(str(audio), sampling_rate=16000)
-            return mlx_whisper.transcribe(audio, path_or_hf_repo=repo)["text"].strip()
+            return mlx_whisper.transcribe(
+                audio, path_or_hf_repo=repo, **_speech_options(run)
+            )["text"].strip()
 
         try:
             # Warm-up on one second of silence: downloads (first time) and loads
@@ -104,6 +120,7 @@ def load_whisper(model_name: str, backend: str):
                 "The first run needs internet to download it (huggingface.co).\n"
                 f"Details: {e}"
             )
+        run.language, run.hint = None, None
         return run
 
     # faster-whisper: works on any computer. "turbo" is the large-v3-turbo model.
@@ -124,10 +141,11 @@ def load_whisper(model_name: str, backend: str):
         # `audio` is a file path, or already-recorded sound (16 kHz mono floats).
         if isinstance(audio, (str, Path)):
             audio = str(audio)
-        segments, _info = model.transcribe(audio, vad_filter=True)
+        segments, _info = model.transcribe(audio, vad_filter=True, **_speech_options(run))
         # `segments` is produced lazily; joining it is what actually does the work.
         return " ".join(seg.text.strip() for seg in segments).strip()
 
+    run.language, run.hint = None, None
     return run
 
 
@@ -138,7 +156,22 @@ def make_client():
     return anthropic.Anthropic()  # finds `ant auth login` or ANTHROPIC_API_KEY
 
 
-def clean(client, raw_text: str, model: str) -> str:
+def system_prompt(vocabulary=None) -> str:
+    """The cleanup instructions, plus the user's personal word list if they have one."""
+    if not vocabulary:
+        return CLEANUP_SYSTEM_PROMPT
+    listed = "\n".join(f"- {word}" for word in vocabulary)
+    return (
+        CLEANUP_SYSTEM_PROMPT
+        + "\nThe speaker's personal word list (names and terms, spelled the way they want):\n"
+        + listed
+        + "\nIf the transcript has a word that sounds like one of these, use the listed"
+        " spelling. This list is only a spelling guide: never add a word from it that the"
+        " speaker did not say.\n"
+    )
+
+
+def clean(client, raw_text: str, model: str, vocabulary=None) -> str:
     """Ask Claude to remove fillers and self-corrections.
 
     This is the ONLY function that talks to Claude. To switch AI providers
@@ -150,7 +183,7 @@ def clean(client, raw_text: str, model: str) -> str:
         response = client.beta.messages.create(
             model=model,
             max_tokens=4096,
-            system=CLEANUP_SYSTEM_PROMPT,
+            system=system_prompt(vocabulary),
             # Cleanup is simple, so ask for light thinking to keep it quick.
             output_config={"effort": "low"},
             # If Claude declines for safety reasons, retry on a backup model.

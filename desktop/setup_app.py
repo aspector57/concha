@@ -27,7 +27,7 @@ OPTIONS = {
     "iconfile": "build/Concha.icns",
     "frameworks": [PORTAUDIO],
     # mlx is a "namespace" package, so its parts are listed one by one.
-    "includes": ["concha_clean", "concha_dictate", "mlx", "mlx.core", "mlx.nn", "mlx.utils"],
+    "includes": ["concha_clean", "concha_dictate", "concha_settings", "concha_settings_window", "mlx", "mlx.core", "mlx.nn", "mlx.utils"],
     # Whole packages whose data files (speech tables, GPU code...) must come along.
     "packages": [
         "mlx_whisper", "faster_whisper", "ctranslate2", "onnxruntime",

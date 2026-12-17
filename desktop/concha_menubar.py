@@ -22,6 +22,10 @@ from dotenv import load_dotenv
 from PyObjCTools import AppHelper
 
 import concha_dictate as d  # same folder
+import concha_settings as cs
+import concha_settings_window as settings_window
+
+SETTINGS_FILE = d.SUPPORT_DIR / "settings.json"
 
 ASSETS = d.ROOT / "assets"
 ICON_IDLE = str(ASSETS / "menubar_idle.png")  # black "template" icon: macOS recolors it
@@ -46,11 +50,13 @@ class ConchaApp(rumps.App):
             "Type text where my cursor is", callback=self.toggle_autotype
         )
         self.copy_item = rumps.MenuItem("Copy last dictation", callback=self.copy_last)
+        self.settings_item = rumps.MenuItem("Settings...", callback=self.open_settings)
         self.menu = [
             self.status_item,
             None,
             self.autotype_item,
             self.copy_item,
+            self.settings_item,
             None,
             rumps.MenuItem("Quit Concha", callback=self.quit),
         ]
@@ -70,6 +76,8 @@ class ConchaApp(rumps.App):
             args.whisper_model, args.speech_backend, args.cleanup_model, autotype,
             on_state=self.on_state, log=self.on_message,
         )
+
+        self.engine.apply_settings(cs.load_settings(SETTINGS_FILE))
 
         # Start watching the hotkey now (this must happen on the main thread)...
         try:
@@ -138,6 +146,14 @@ class ConchaApp(rumps.App):
                 "Turn on Concha (or Terminal, if you started it from Terminal) in System "
                 "Settings > Privacy & Security > Accessibility, then quit and start Concha again.",
             )
+
+    def open_settings(self, _sender) -> None:
+        app_path = None
+        if d.FROZEN:  # "open at login" needs the installed .app to point at
+            from Foundation import NSBundle
+
+            app_path = str(NSBundle.mainBundle().bundlePath())
+        settings_window.show_settings(SETTINGS_FILE, app_path, self.engine.apply_settings)
 
     def copy_last(self, _sender) -> None:
         if self.engine.last_text:
