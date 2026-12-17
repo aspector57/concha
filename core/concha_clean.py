@@ -64,8 +64,10 @@ def pick_backend(requested: str, model_name: str) -> str:
             import mlx_whisper  # noqa: F401
 
             return "mlx"
-        except ImportError:
-            pass  # not installed: quietly use the regular engine
+        except ImportError as err:
+            # Not installed or failed to load: use the regular engine, but say why.
+            print(f"(Apple-chip speech engine unavailable: {err}; using the regular one)",
+                  flush=True)
     return "faster-whisper"
 
 
