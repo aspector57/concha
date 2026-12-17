@@ -2,3 +2,4 @@
 pynput>=1.7
 sounddevice>=0.4
 numpy>=1.26
+rumps>=0.4

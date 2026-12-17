@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Concha for Mac, milestone 1: hold a key, talk, let go, get clean text.
+"""Concha for Mac: hold a key, talk, let go, get clean text typed where your cursor is.
 
-How to use:
+This file holds the dictation "engine" (recording, speech-to-text, cleanup, typing)
+and a plain Terminal version of the app:
+
     .venv/bin/python desktop/concha_dictate.py
 
-Hold the hotkey (the Fn / Globe key by default) while you talk. When you let go, Concha
-turns your speech into text, cleans it up, and types it where your cursor is (your
-clipboard is left as it was). Press Ctrl+C in this window to quit.
+The menu-bar version (concha_menubar.py) reuses the same engine.
 
 Sounds so you know what is happening (no need to watch the screen):
     Tink  = started listening      Pop   = stopped listening, working on it
@@ -31,6 +31,9 @@ import concha_clean as core  # noqa: E402
 SAMPLE_RATE = 16000  # Whisper wants 16,000 samples per second, mono
 MIN_SECONDS = 0.4  # ignore accidental taps shorter than this
 MAX_SECONDS = 120  # safety limit for one recording
+
+
+# ---------------------------------------------------------------- small helpers
 
 
 def play(sound: str) -> None:
@@ -132,12 +135,17 @@ class Recorder:
         return np.concatenate(self._chunks)[:, 0]
 
 
-def watch_fn_key(on_down, on_up) -> None:
-    """Watch the Fn / Globe key. Runs until Ctrl+C.
+# ------------------------------------------------------------------ the hotkey
+
+
+def install_fn_watcher(on_down, on_up):
+    """Start watching the Fn / Globe key. Returns handles that must be kept alive.
 
     On a Mac the Fn key is not a normal key: it only shows up as a "modifier flag"
     on keyboard events, so ordinary key listeners cannot see it. We ask macOS for
     those flag changes directly. (Needs the Input Monitoring permission.)
+    This only registers the watcher; the caller must keep a macOS run loop going
+    (the menu-bar app does that by itself; the Terminal version loops below).
     """
     import Quartz
 
@@ -179,32 +187,138 @@ def watch_fn_key(on_down, on_up) -> None:
         Quartz.CFRunLoopGetCurrent(), source, Quartz.kCFRunLoopCommonModes
     )
     Quartz.CGEventTapEnable(tap, True)
-    # Run in short slices so Ctrl+C is noticed quickly.
-    while True:
-        Quartz.CFRunLoopRunInMode(Quartz.kCFRunLoopDefaultMode, 0.5, False)
+    return tap, source
 
 
-def main() -> None:
-    load_dotenv(ROOT / ".env")
+def start_hotkey(name: str, on_down, on_up):
+    """Start listening for the hotkey. Returns (handle, is_fn)."""
+    if name == "fn":
+        return install_fn_watcher(on_down, on_up), True
 
-    parser = argparse.ArgumentParser(description="Hold a key, talk, get clean text.")
+    from pynput import keyboard
+
+    wanted = getattr(keyboard.Key, name, None)
+    if wanted is None:
+        sys.exit(
+            f"I don't know a key called '{name}'. "
+            "Try fn, alt_r, alt_l, ctrl_r, cmd_r, f13..."
+        )
+    listener = keyboard.Listener(
+        on_press=lambda k: on_down() if k == wanted else None,
+        on_release=lambda k: on_up() if k == wanted else None,
+    )
+    listener.start()
+    return listener, False
+
+
+# ------------------------------------------------------------------ the engine
+
+
+class Dictation:
+    """Everything that happens between pressing the key and the text appearing.
+
+    `on_state(state)` is called when things change. States: "loading", "idle",
+    "recording", "working". `log(text)` is for messages (printed in Terminal).
+    """
+
+    def __init__(self, whisper_model, speech_backend, cleanup_model, autotype,
+                 on_state=None, log=print):
+        self.whisper_model = whisper_model
+        self.speech_backend = speech_backend
+        self.cleanup_model = cleanup_model
+        self.autotype = autotype
+        self.on_state = on_state or (lambda state: None)
+        self.log = log
+        self.ready = False
+        self.recording = False
+        self.busy = False
+        self.last_text = ""
+        self.backend = None
+
+    def load(self) -> None:
+        """Load the speech model and connect to Claude. Slow, so done once."""
+        self.on_state("loading")
+        self.backend = core.pick_backend(self.speech_backend, self.whisper_model)
+        self.transcribe = core.load_whisper(self.whisper_model, self.backend)
+        self.client = core.make_client()
+        self.recorder = Recorder()
+        self.ready = True
+        self.on_state("idle")
+
+    def key_down(self) -> None:
+        if not self.ready or self.recording or self.busy:
+            return
+        self.recording = True
+        try:
+            self.recorder.start()
+        except Exception as e:
+            self.recording = False
+            self.log(f"Could not start the microphone: {e}\n")
+            return
+        play("Tink")
+        self.on_state("recording")
+
+    def key_up(self) -> None:
+        if not self.recording:
+            return
+        self.recording = False
+        audio = self.recorder.stop()
+        self.busy = True
+        play("Pop")
+        self.on_state("working")
+        threading.Thread(target=self._process, args=(audio,), daemon=True).start()
+
+    def _process(self, audio: np.ndarray) -> None:
+        """Runs in the background after you let go of the key."""
+        try:
+            seconds = len(audio) / SAMPLE_RATE
+            if seconds < MIN_SECONDS:
+                self.log("(too short, ignored)")
+                return
+            start = time.perf_counter()
+            raw = self.transcribe(audio)
+            t_stt = time.perf_counter() - start
+            if not raw:
+                self.log("(no speech heard)")
+                return
+            mid = time.perf_counter()
+            cleaned = core.clean(self.client, raw, self.cleanup_model)
+            t_clean = time.perf_counter() - mid
+            self.last_text = cleaned
+            if self.autotype:
+                type_text(cleaned)
+            else:
+                copy_to_clipboard(cleaned)
+            play("Glass")
+            self.log(f"RAW:     {raw}")
+            self.log(f"CLEANED: {cleaned}")
+            self.log(
+                f"         ({seconds:.0f}s of speech -> speech-to-text {t_stt:.1f}s "
+                f"+ cleanup {t_clean:.1f}s = {t_stt + t_clean:.1f}s)\n"
+            )
+        except SystemExit as e:  # core.clean() reports problems this way
+            self.log(f"Problem: {e}\n")
+        except Exception as e:
+            self.log(f"Something went wrong: {e}\n")
+        finally:
+            self.busy = False
+            self.on_state("idle")
+
+
+def add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--hotkey",
         default=os.environ.get("CONCHA_HOTKEY", "fn"),
         help="key to hold while talking: fn (default), or alt_r, alt_l, ctrl_r, cmd_r, f13...",
     )
-    parser.add_argument(
-        "--whisper-model",
-        default=os.environ.get("CONCHA_WHISPER_MODEL", "small"),
-    )
+    parser.add_argument("--whisper-model", default=os.environ.get("CONCHA_WHISPER_MODEL", "small"))
     parser.add_argument(
         "--speech-backend",
         choices=["auto", "mlx", "faster-whisper"],
         default=os.environ.get("CONCHA_SPEECH_BACKEND", "auto"),
     )
     parser.add_argument(
-        "--cleanup-model",
-        default=os.environ.get("CONCHA_CLEANUP_MODEL", "claude-haiku-5-5"),
+        "--cleanup-model", default=os.environ.get("CONCHA_CLEANUP_MODEL", "claude-haiku-5-5")
     )
     parser.add_argument(
         "--no-autotype",
@@ -212,33 +326,17 @@ def main() -> None:
         default=os.environ.get("CONCHA_AUTOTYPE", "1") == "0",
         help="only copy the text to the clipboard; do not paste it for me",
     )
+
+
+# ------------------------------------------------------------ Terminal version
+
+
+def main() -> None:
+    load_dotenv(ROOT / ".env")
+    parser = argparse.ArgumentParser(description="Hold a key, talk, get clean text.")
+    add_common_args(parser)
     args = parser.parse_args()
 
-    use_fn = args.hotkey == "fn"
-    if not use_fn:
-        # Imported here so --help works even if the keyboard library has problems.
-        from pynput import keyboard
-
-        hotkey = getattr(keyboard.Key, args.hotkey, None)
-        if hotkey is None:
-            sys.exit(
-                f"I don't know a key called '{args.hotkey}'. "
-                "Try fn, alt_r, alt_l, ctrl_r, cmd_r, f13..."
-            )
-
-    # Load everything once, up front, so each dictation is fast.
-    print("Loading the speech model (a few seconds)...")
-    backend = core.pick_backend(args.speech_backend, args.whisper_model)
-    transcribe = core.load_whisper(args.whisper_model, backend)
-    client = core.make_client()
-    recorder = Recorder()
-    print(f"Ready. Speech engine: {backend} / {args.whisper_model}. Cleanup: {args.cleanup_model}")
-    print(f"Hold [{args.hotkey}] and talk. Release to get your text. Ctrl+C to quit.")
-    if use_fn:
-        print(
-            "Tip: set System Settings > Keyboard > 'Press \U0001F310 key to' > Do Nothing, "
-            "so tapping Fn doesn't open the emoji picker or Apple dictation."
-        )
     autotype = not args.no_autotype
     if autotype and not accessibility_allowed():
         print(
@@ -248,73 +346,30 @@ def main() -> None:
             "Until then I will only copy to the clipboard.\n"
         )
         autotype = False
+
+    app = Dictation(args.whisper_model, args.speech_backend, args.cleanup_model, autotype)
+    print("Loading the speech model (a few seconds)...")
+    app.load()
+    print(f"Ready. Speech engine: {app.backend} / {args.whisper_model}. Cleanup: {args.cleanup_model}")
+    print(f"Hold [{args.hotkey}] and talk. Release to get your text. Ctrl+C to quit.")
+    if args.hotkey == "fn":
+        print(
+            "Tip: set System Settings > Keyboard > 'Press \U0001F310 key to' > Do Nothing, "
+            "so tapping Fn doesn't open the emoji picker or Apple dictation."
+        )
     print("Mode:", "types the text where your cursor is" if autotype else "copies to clipboard only")
     print()
 
-    state = {"recording": False, "busy": False}
-
-    def process(audio: np.ndarray) -> None:
-        """Runs in the background after you let go of the key."""
-        try:
-            seconds = len(audio) / SAMPLE_RATE
-            if seconds < MIN_SECONDS:
-                print("(too short, ignored)")
-                return
-            start = time.perf_counter()
-            raw = transcribe(audio)
-            t_stt = time.perf_counter() - start
-            if not raw:
-                print("(no speech heard)")
-                return
-            mid = time.perf_counter()
-            cleaned = core.clean(client, raw, args.cleanup_model)
-            t_clean = time.perf_counter() - mid
-            if autotype:
-                type_text(cleaned)
-            else:
-                copy_to_clipboard(cleaned)
-            play("Glass")
-            print(f"RAW:     {raw}")
-            print(f"CLEANED: {cleaned}")
-            print(
-                f"         ({seconds:.0f}s of speech -> speech-to-text {t_stt:.1f}s "
-                f"+ cleanup {t_clean:.1f}s = {t_stt + t_clean:.1f}s)\n"
-            )
-        except SystemExit as e:  # core.clean() reports problems this way
-            print(f"Problem: {e}\n")
-        except Exception as e:
-            print(f"Something went wrong: {e}\n")
-        finally:
-            state["busy"] = False
-
-    def key_down() -> None:
-        if not state["recording"] and not state["busy"]:
-            state["recording"] = True
-            try:
-                recorder.start()
-            except Exception as e:
-                state["recording"] = False
-                print(f"Could not start the microphone: {e}\n")
-                return
-            play("Tink")
-
-    def key_up() -> None:
-        if state["recording"]:
-            state["recording"] = False
-            audio = recorder.stop()
-            state["busy"] = True
-            play("Pop")
-            threading.Thread(target=process, args=(audio,), daemon=True).start()
-
+    handle, is_fn = start_hotkey(args.hotkey, app.key_down, app.key_up)
     try:
-        if use_fn:
-            watch_fn_key(key_down, key_up)
+        if is_fn:
+            import Quartz
+
+            # Run in short slices so Ctrl+C is noticed quickly.
+            while True:
+                Quartz.CFRunLoopRunInMode(Quartz.kCFRunLoopDefaultMode, 0.5, False)
         else:
-            with keyboard.Listener(
-                on_press=lambda k: key_down() if k == hotkey else None,
-                on_release=lambda k: key_up() if k == hotkey else None,
-            ) as listener:
-                listener.join()
+            handle.join()
     except KeyboardInterrupt:
         print("\nBye!")
 

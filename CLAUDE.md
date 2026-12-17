@@ -17,7 +17,8 @@ timings) passed on the owner's own recordings, so the Mac app (`desktop/`) is no
 progress. Mac app milestones, in order:
 1. Hold a hotkey, talk, release: record, transcribe, clean, copy to clipboard.
 2. Type the cleaned text where the cursor is (built: paste via Cmd+V, clipboard restored).
-3. Menu-bar icon (listening indicator, quit).
+3. Menu-bar icon (listening indicator, quit). Built: `desktop/concha_menubar.py`, using
+   the owner's logo from `assets/`. Needs the Terminal window kept open until step 4.
 4. Package it as a double-clickable app.
 Only after the Mac app works do we start `android/` or other operating systems.
 

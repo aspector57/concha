@@ -15,3 +15,14 @@ permission for Terminal the first time):
 Press Ctrl+C in that Terminal window to quit.
 
 Want a different key? Set `CONCHA_HOTKEY` in `.env` (for example `alt_r` for Right Option).
+
+## Menu-bar version (milestone 3)
+
+    .venv/bin/python desktop/concha_menubar.py
+
+Shows the Concha ear-and-microphone icon in the menu bar (red while listening). Its menu
+turns auto-typing on/off, copies the last dictation, and quits. Keep the Terminal window
+open (minimize it) until the packaged app exists (milestone 4).
+
+Files: `concha_dictate.py` is the engine and a Terminal-only version;
+`concha_menubar.py` is the menu-bar wrapper around the same engine.
