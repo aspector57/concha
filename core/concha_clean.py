@@ -43,30 +43,44 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
 """
 
 
-def transcribe(audio_path: Path, model_name: str) -> str:
-    """Turn speech into text on this computer using faster-whisper."""
+def load_whisper(model_name: str):
+    """Load the speech model into memory. Slow, so a real app does this once."""
     # Imported here so `--help` and simple errors stay fast.
     from faster_whisper import WhisperModel
 
     try:
-        # The first run downloads the speech model (about 150 MB for "base").
-        model = WhisperModel(model_name, device="cpu", compute_type="int8")
+        # The very first time, this downloads the model (about 150 MB for "base").
+        return WhisperModel(model_name, device="cpu", compute_type="int8")
     except Exception as e:  # download problems are the usual cause
         sys.exit(
             f"Could not load the speech model '{model_name}'.\n"
             "The first run needs internet to download it (huggingface.co).\n"
             f"Details: {e}"
         )
-    segments, _info = model.transcribe(str(audio_path), vad_filter=True)
+
+
+def transcribe(whisper_model, audio_path: Path) -> str:
+    """Turn speech into text on this computer using faster-whisper."""
+    segments, _info = whisper_model.transcribe(str(audio_path), vad_filter=True)
     # `segments` is produced lazily; joining it is what actually does the work.
     return " ".join(seg.text.strip() for seg in segments).strip()
 
 
-def clean(raw_text: str, model: str) -> str:
-    """Ask Claude to remove fillers and self-corrections."""
+def make_client():
+    """Create the Claude connection. A real app does this once and reuses it."""
     import anthropic
 
-    client = anthropic.Anthropic()  # finds `ant auth login` or ANTHROPIC_API_KEY
+    return anthropic.Anthropic()  # finds `ant auth login` or ANTHROPIC_API_KEY
+
+
+def clean(client, raw_text: str, model: str) -> str:
+    """Ask Claude to remove fillers and self-corrections.
+
+    This is the ONLY function that talks to Claude. To switch AI providers
+    later, replace this function (and make_client) and nothing else.
+    """
+    import anthropic
+
     try:
         response = client.beta.messages.create(
             model=model,
@@ -103,7 +117,7 @@ def clean(raw_text: str, model: str) -> str:
         sys.exit(f"Claude returned an error ({e.status_code}): {e.message}")
 
     if response.stop_reason == "refusal":
-        sys.exit("Claude declined to clean this text. Raw text is shown above.")
+        sys.exit("Claude declined to clean this text.")
 
     return "".join(b.text for b in response.content if b.type == "text").strip()
 
@@ -126,33 +140,51 @@ def main() -> None:
         default=os.environ.get("CONCHA_CLEANUP_MODEL", "claude-opus-5-5"),
         help="Claude model for cleanup (default: claude-opus-5-5)",
     )
+    parser.add_argument(
+        "--runs",
+        type=int,
+        default=2,
+        help="how many times to process the file (default 2: run 1 is a cold "
+        "start, later runs show the speed a real app would have)",
+    )
     args = parser.parse_args()
 
     if not args.audio.is_file():
         sys.exit(f"I can't find that file: {args.audio}")
 
-    start = time.perf_counter()
-    raw = transcribe(args.audio, args.whisper_model)
-    t_stt = time.perf_counter() - start
+    # One-time setup. A real app pays this once, when it launches.
+    setup_start = time.perf_counter()
+    whisper_model = load_whisper(args.whisper_model)
+    client = make_client()
+    t_setup = time.perf_counter() - setup_start
+
+    timings = []
+    raw = cleaned = ""
+    for _ in range(max(1, args.runs)):
+        start = time.perf_counter()
+        raw = transcribe(whisper_model, args.audio)
+        t_stt = time.perf_counter() - start
+        if not raw:
+            sys.exit("No speech was detected, so there is nothing to clean.")
+
+        mid = time.perf_counter()
+        cleaned = clean(client, raw, args.cleanup_model)
+        t_clean = time.perf_counter() - mid
+        timings.append((t_stt, t_clean))
 
     print("RAW TEXT:")
-    print(raw or "(nothing heard)")
+    print(raw)
     print()
-
-    if not raw:
-        sys.exit("No speech was detected, so there is nothing to clean.")
-
-    mid = time.perf_counter()
-    cleaned = clean(raw, args.cleanup_model)
-    t_clean = time.perf_counter() - mid
-
     print("CLEANED TEXT:")
     print(cleaned)
     print()
-    print(
-        f"Time: speech-to-text {t_stt:.1f}s + cleanup {t_clean:.1f}s "
-        f"= {t_stt + t_clean:.1f}s total"
-    )
+    print(f"One-time setup (done once when an app starts): {t_setup:.1f}s")
+    for i, (t_stt, t_clean) in enumerate(timings, start=1):
+        note = "  <- cold start (first connection)" if i == 1 and len(timings) > 1 else ""
+        print(
+            f"Run {i}: speech-to-text {t_stt:.1f}s + cleanup {t_clean:.1f}s "
+            f"= {t_stt + t_clean:.1f}s{note}"
+        )
 
 
 if __name__ == "__main__":
