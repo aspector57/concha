@@ -10,7 +10,7 @@ Sample words in them (Tomasz, Priya, kancha, the sizes 140 MB / 460 MB) are plac
 | Main screen | `mockups/01-main-screen.jpg` (approved) | no |
 | Settings, top half | `mockups/02-settings-top.webp` (approved) | no |
 | Settings, bottom half | `mockups/04-settings-bottom-FINAL.webp` (approved; `03-...OLD...` is the replaced arrow-text version) | no |
-| Dictation log | not designed yet | no |
+| Dictation log | `mockups/05-dictation-log.webp` (approved; on a flagged card the button should read "Unflag") | no |
 | Floating button states | not designed yet (idle faint grey, listening green, working orange; already built, just restyle) | no |
 | Accuracy test, Cleanup check | not designed; developer tools, keep current look for now | no |
 
