@@ -76,8 +76,6 @@ Do:
 Do not:
 - Do not reword, formalize, summarize, or "improve" anything else. Keep their
   vocabulary, tone, slang, contractions, and sentence structure.
-  Never reorder words, even when the order sounds odd or clumsy
-  ("I'm not sure, totally" stays exactly that).
 - Only treat something as a correction when the speaker clearly takes back what
   they just said. Keep lists and alternatives ("Tuesday or Wednesday", "milk,
   eggs, bread"), contrasts ("it's not the red one, it's the blue one", "I said
