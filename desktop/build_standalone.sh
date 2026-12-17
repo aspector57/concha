@@ -65,9 +65,12 @@ if [ -d "$MLX_SRC/lib" ] && [ -d "$MLX_DST" ]; then
 import os, sys, zipfile
 src, zpath = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(zpath, "a") as z:
-    for name in ("_reprlib_fix.py", "extension.py"):
-        if os.path.exists(os.path.join(src, name)):
-            z.write(os.path.join(src, name), "mlx/" + name)
+    have = set(z.namelist())
+    for name in sorted(os.listdir(src)):
+        # every top-level helper file, except ones py2app already packed or does not need
+        if name.endswith(".py") and name not in ("__init__.py", "__main__.py", "utils.py"):
+            if "mlx/" + name not in have:
+                z.write(os.path.join(src, name), "mlx/" + name)
 ZEOF
 fi
 
