@@ -27,8 +27,12 @@ class SettingsActivity : Activity() {
     private val panel = Color.parseColor("#17171A")
     private val muted = Color.parseColor("#9A9AA3")
 
-    private lateinit var baseButton: Button
-    private lateinit var smallButton: Button
+    // (name, button text). ".en" means English only.
+    private val modelChoices = listOf(
+        "base" to "Base\n(fast)", "base.en" to "Base English\n(fast)",
+        "small" to "Small\n(accurate)", "small.en" to "Small English\n(most accurate)"
+    )
+    private val modelButtons = LinkedHashMap<String, Button>()
     private lateinit var modelStatus: TextView
     private lateinit var languageSpinner: Spinner
     private lateinit var wordsField: EditText
@@ -50,13 +54,18 @@ class SettingsActivity : Activity() {
 
         // --- Speech accuracy ---
         column.addView(heading("Speech model"))
-        column.addView(label("Base is faster. Small is more accurate but slower and a bigger download. Try both and keep the one you like.", 14f, muted))
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 16, 0, 8) }
-        baseButton = modelButton("Base (faster)") { chooseModel("base") }
-        smallButton = modelButton("Small (more accurate)") { chooseModel("small") }
-        row.addView(baseButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = 8 })
-        row.addView(smallButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = 8 })
-        column.addView(row)
+        column.addView(label("Base is faster. Small is more accurate but slower and a bigger download. The English ones only understand English but are a bit better at it. Try them and keep the one you like.", 14f, muted))
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 16, 0, 8) }
+        for (pair in modelChoices.chunked(2)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for ((name, text) in pair) {
+                val b = modelButton(text) { chooseModel(name) }
+                modelButtons[name] = b
+                row.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(6, 6, 6, 6) })
+            }
+            grid.addView(row)
+        }
+        column.addView(grid)
         modelStatus = label("", 14f, muted)
         column.addView(modelStatus)
 
@@ -68,7 +77,7 @@ class SettingsActivity : Activity() {
             setSelection(Settings.LANGUAGES.indexOfFirst { it.second == Settings.language(this@SettingsActivity) }.coerceAtLeast(0))
         }
         column.addView(languageSpinner)
-        column.addView(label("Picking your language makes it a little quicker and more reliable.", 13f, muted))
+        column.addView(label("Picking your language makes it a little quicker and more reliable. (English-only models always use English.)", 13f, muted))
 
         // --- Word list ---
         column.addView(heading("My words"))
@@ -118,22 +127,24 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshModelButtons() {
-        baseButton.setBackgroundColor(if (chosenModel == "base") orange else Color.parseColor("#2E2E34"))
-        smallButton.setBackgroundColor(if (chosenModel == "small") orange else Color.parseColor("#2E2E34"))
+        for ((name, button) in modelButtons)
+            button.setBackgroundColor(if (chosenModel == name) orange else Color.parseColor("#2E2E34"))
         if (!downloading) {
-            val baseOk = SpeechModel.named(this, "base").isDownloaded()
-            val smallOk = SpeechModel.named(this, "small").isDownloaded()
-            modelStatus.text = "Base: " + (if (baseOk) "downloaded" else "not downloaded") +
-                "   Small: " + (if (smallOk) "downloaded" else "not downloaded (640 MB download)")
+            modelStatus.text = modelChoices.joinToString("\n") { (name, _) ->
+                val ok = SpeechModel.named(this, name).isDownloaded()
+                "$name: " + (if (ok) "downloaded" else "not downloaded (${sizeOf(name)})")
+            }
         }
     }
+
+    private fun sizeOf(name: String) = if (name.startsWith("small")) "about 640 MB download" else "about 210 MB download"
 
     private fun chooseModel(name: String) {
         if (downloading || name == chosenModel) return
         if (SpeechModel.named(this, name).isDownloaded()) {
             chosenModel = name; refreshModelButtons(); return
         }
-        val size = if (name == "small") "about 640 MB" else "about 200 MB"
+        val size = sizeOf(name)
         AlertDialog.Builder(this)
             .setTitle("Download the $name model?")
             .setMessage("It's $size. Use Wi-Fi if you can, and keep this screen open until it finishes.")
@@ -144,7 +155,7 @@ class SettingsActivity : Activity() {
 
     private fun download(name: String) {
         downloading = true
-        baseButton.isEnabled = false; smallButton.isEnabled = false
+        modelButtons.values.forEach { it.isEnabled = false }
         modelStatus.text = "Downloading $name: 0%  (keep this screen open)"
         thread {
             try {
@@ -156,7 +167,7 @@ class SettingsActivity : Activity() {
                 runOnUiThread { modelStatus.text = "Download failed: ${e.message}" }
             } finally {
                 downloading = false
-                runOnUiThread { baseButton.isEnabled = true; smallButton.isEnabled = true; refreshModelButtons() }
+                runOnUiThread { modelButtons.values.forEach { it.isEnabled = true }; refreshModelButtons() }
             }
         }
     }

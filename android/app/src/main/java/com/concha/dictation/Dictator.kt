@@ -89,7 +89,8 @@ class Dictator(context: Context) {
         if (loudSlices < 4) return Outcome(null, "Didn't hear anything.")
 
         val model = SpeechModel.get(context)
-        val language = Settings.language(context)
+        // English-only models ignore the language setting.
+        val language = if (model.name.endsWith(".en")) "en" else Settings.language(context)
         val samples = audio.toFloatArray()
         // Whisper reads at most 30 seconds at a time, so longer recordings go in pieces.
         val piece = 28 * sampleRate

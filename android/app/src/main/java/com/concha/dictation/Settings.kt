@@ -11,7 +11,8 @@ object Settings {
         "Italian" to "it", "Portuguese" to "pt", "Dutch" to "nl", "Polish" to "pl",
         "Auto-detect" to ""
     )
-    val MODELS = listOf("base", "small")
+    // Names match the downloads. ".en" models are English-only, usually a bit better at English.
+    val MODELS = listOf("base", "base.en", "small", "small.en")
 
     private fun prefs(c: Context) = c.getSharedPreferences("concha", Context.MODE_PRIVATE)
 
