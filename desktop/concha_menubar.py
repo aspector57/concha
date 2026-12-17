@@ -65,9 +65,10 @@ class ConchaApp(rumps.App):
             autotype = False
         self.autotype_item.state = 1 if autotype else 0
 
+        self.problem = ""  # last thing that went wrong, shown in the menu until the next try
         self.engine = d.Dictation(
             args.whisper_model, args.speech_backend, args.cleanup_model, autotype,
-            on_state=self.on_state,
+            on_state=self.on_state, log=self.on_message,
         )
 
         # Start watching the hotkey now (this must happen on the main thread)...
@@ -94,6 +95,12 @@ class ConchaApp(rumps.App):
             print(f"Problem: {e}")
 
     # -- showing what is going on ---------------------------------------------
+    def on_message(self, text: str) -> None:
+        """Messages from the engine: print them (they go to the log) and remember problems."""
+        print(text, flush=True)
+        if text.startswith(("Problem:", "Something went wrong", "Could not")):
+            self.problem = text.strip().splitlines()[0][:70]
+
     def on_state(self, state: str) -> None:
         """Called from any thread; hop to the main thread to touch the menu bar."""
         AppHelper.callAfter(self._apply_state, state)
@@ -103,12 +110,16 @@ class ConchaApp(rumps.App):
             return
         self.shown_state = state
         if state == "recording":
+            self.problem = ""  # a new try: forget the old problem
             self.template = None  # color icon, not a template
             self.icon = ICON_RECORDING
         else:
             self.template = True
             self.icon = ICON_IDLE
-        self._show_status(STATUS_TEXT[state].format(key=self.key_name))
+        text = STATUS_TEXT[state].format(key=self.key_name)
+        if state == "idle" and self.problem:
+            text = f"Last try failed: {self.problem}"
+        self._show_status(text)
 
     def _show_status(self, text: str) -> None:
         AppHelper.callAfter(setattr, self.status_item, "title", text)
@@ -173,7 +184,16 @@ def single_instance_lock():
     return handle  # keep this alive for as long as the app runs
 
 
+def log_to_file_when_packaged() -> None:
+    """A packaged app has no Terminal, so keep its messages in ~/Library/Logs/Concha.log."""
+    if not d.FROZEN:
+        return
+    log = open(Path.home() / "Library" / "Logs" / "Concha.log", "a", buffering=1)
+    sys.stdout = sys.stderr = log
+
+
 def main() -> None:
+    log_to_file_when_packaged()
     lock = single_instance_lock()  # noqa: F841  (must stay referenced)
     prepare_settings_file()
     load_dotenv(d.env_file())
