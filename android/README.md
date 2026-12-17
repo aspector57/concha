@@ -1,4 +1,15 @@
 # android/
 
-Placeholder for the Samsung Galaxy / Android app.
-Not started on purpose: see CLAUDE.md. We build this only after `core/` works.
+Concha for Android (Samsung Galaxy). Plain Android views, Kotlin, no extra libraries yet.
+
+Plan, in small steps:
+1. Record from the microphone and show it worked (this step; no AI yet).
+2. Speech-to-text on the phone, then Claude cleanup, then copy to clipboard.
+3. Floating button that types into any app (Accessibility), keeping the Google keyboard.
+4. Settings: word list, corrections, light/dark.
+
+Build a test app file (needs the Android SDK; set ANDROID_HOME):
+
+    cd android && gradle :app:assembleDebug
+
+The result is `app/build/outputs/apk/debug/app-debug.apk`.

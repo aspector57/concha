@@ -24,3 +24,10 @@ samples/
 # Built app bundles
 dist/
 build/
+
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
