@@ -136,7 +136,7 @@ class SettingsController(NSObject):
         view.addSubview_(popup)
         self.popup = popup
         view.addSubview_(_label(
-            "Picking your language is a little faster than auto-detect.",
+            "A little faster than auto-detect.",
             155, 122, 285, 16, small=True))
 
         box = NSButton.alloc().initWithFrame_(NSMakeRect(20, 80, 420, 24))
