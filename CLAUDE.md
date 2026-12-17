@@ -16,7 +16,7 @@ The first test piece (`core/concha_clean.py`: audio file -> raw text -> cleaned 
 timings) passed on the owner's own recordings, so the Mac app (`desktop/`) is now in
 progress. Mac app milestones, in order:
 1. Hold a hotkey, talk, release: record, transcribe, clean, copy to clipboard.
-2. Type the cleaned text where the cursor is.
+2. Type the cleaned text where the cursor is (built: paste via Cmd+V, clipboard restored).
 3. Menu-bar icon (listening indicator, quit).
 4. Package it as a double-clickable app.
 Only after the Mac app works do we start `android/` or other operating systems.

@@ -5,12 +5,12 @@ How to use:
     .venv/bin/python desktop/concha_dictate.py
 
 Hold the hotkey (the Fn / Globe key by default) while you talk. When you let go, Concha
-turns your speech into text, cleans it up, copies it to the clipboard, and prints it.
-Paste it anywhere with Cmd+V. Press Ctrl+C in this window to quit.
+turns your speech into text, cleans it up, and types it where your cursor is (your
+clipboard is left as it was). Press Ctrl+C in this window to quit.
 
 Sounds so you know what is happening (no need to watch the screen):
     Tink  = started listening      Pop   = stopped listening, working on it
-    Glass = done, text is on the clipboard
+    Glass = done, text has been typed
 """
 
 import argparse
@@ -44,6 +44,59 @@ def play(sound: str) -> None:
 
 def copy_to_clipboard(text: str) -> None:
     subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True)
+
+
+def accessibility_allowed() -> bool:
+    """Can this app press keys for us? macOS asks the user the first time we check."""
+    from ApplicationServices import (
+        AXIsProcessTrustedWithOptions,
+        kAXTrustedCheckOptionPrompt,
+    )
+
+    return bool(AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True}))
+
+
+def type_text(text: str) -> None:
+    """Put `text` where the cursor is by pasting it (Cmd+V), then restore the clipboard.
+
+    Pasting is the most reliable way to insert text into any app. We remember
+    whatever was on the clipboard (text, images, files...) and put it back after.
+    """
+    import Quartz
+    from AppKit import NSPasteboard, NSPasteboardItem
+
+    board = NSPasteboard.generalPasteboard()
+
+    # 1. Remember what was on the clipboard.
+    saved = []
+    for item in board.pasteboardItems() or []:
+        parts = {}
+        for kind in item.types():
+            data = item.dataForType_(kind)
+            if data is not None:
+                parts[kind] = data
+        saved.append(parts)
+
+    # 2. Put our text on the clipboard and press Cmd+V.
+    board.clearContents()
+    board.setString_forType_(text, "public.utf8-plain-text")
+    V_KEY = 9  # the physical "V" key on a standard US keyboard
+    for key_down in (True, False):
+        event = Quartz.CGEventCreateKeyboardEvent(None, V_KEY, key_down)
+        Quartz.CGEventSetFlags(event, Quartz.kCGEventFlagMaskCommand)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+
+    # 3. Give the app a moment to read the clipboard, then put the old contents back.
+    time.sleep(0.3)
+    board.clearContents()
+    restored = []
+    for parts in saved:
+        item = NSPasteboardItem.alloc().init()
+        for kind, data in parts.items():
+            item.setData_forType_(data, kind)
+        restored.append(item)
+    if restored:
+        board.writeObjects_(restored)
 
 
 class Recorder:
@@ -153,6 +206,12 @@ def main() -> None:
         "--cleanup-model",
         default=os.environ.get("CONCHA_CLEANUP_MODEL", "claude-haiku-5-5"),
     )
+    parser.add_argument(
+        "--no-autotype",
+        action="store_true",
+        default=os.environ.get("CONCHA_AUTOTYPE", "1") == "0",
+        help="only copy the text to the clipboard; do not paste it for me",
+    )
     args = parser.parse_args()
 
     use_fn = args.hotkey == "fn"
@@ -180,6 +239,16 @@ def main() -> None:
             "Tip: set System Settings > Keyboard > 'Press \U0001F310 key to' > Do Nothing, "
             "so tapping Fn doesn't open the emoji picker or Apple dictation."
         )
+    autotype = not args.no_autotype
+    if autotype and not accessibility_allowed():
+        print(
+            "Auto-typing needs the Accessibility permission. A macOS window may have "
+            "just appeared: turn on Terminal in\nSystem Settings > Privacy & Security > "
+            "Accessibility, then quit Terminal (Cmd+Q) and run me again.\n"
+            "Until then I will only copy to the clipboard.\n"
+        )
+        autotype = False
+    print("Mode:", "types the text where your cursor is" if autotype else "copies to clipboard only")
     print()
 
     state = {"recording": False, "busy": False}
@@ -200,13 +269,16 @@ def main() -> None:
             mid = time.perf_counter()
             cleaned = core.clean(client, raw, args.cleanup_model)
             t_clean = time.perf_counter() - mid
-            copy_to_clipboard(cleaned)
+            if autotype:
+                type_text(cleaned)
+            else:
+                copy_to_clipboard(cleaned)
             play("Glass")
             print(f"RAW:     {raw}")
             print(f"CLEANED: {cleaned}")
             print(
                 f"         ({seconds:.0f}s of speech -> speech-to-text {t_stt:.1f}s "
-                f"+ cleanup {t_clean:.1f}s = {t_stt + t_clean:.1f}s; copied to clipboard)\n"
+                f"+ cleanup {t_clean:.1f}s = {t_stt + t_clean:.1f}s)\n"
             )
         except SystemExit as e:  # core.clean() reports problems this way
             print(f"Problem: {e}\n")
