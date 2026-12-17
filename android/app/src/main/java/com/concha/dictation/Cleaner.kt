@@ -56,6 +56,14 @@ Do:
   "the meeting is on Tuesday, no, Wednesday at 3" -> "the meeting is on Wednesday at 3".
   "I'll take the red one, actually the blue one" -> "I'll take the blue one".
 - Fix obvious punctuation and capitalization.
+- Spoken punctuation: when the speaker dictates punctuation or layout by name, write
+  the symbol instead of the words, attached the way it is normally typed (no space
+  before it). "exclamation mark" or "exclamation point" -> !, "question mark" -> ?,
+  "comma" -> ",", "period" or "full stop" -> ".", "colon" -> ":", "semicolon" -> ";",
+  "new line" -> a line break, "new paragraph" -> a blank line. Only do this when it is
+  clearly a command to type that mark, not when the words are part of what they are
+  saying ("a period of time", "what an exclamation mark means").
+- Keep slang and texting abbreviations (lol, lmao, omg, idk, btw) exactly as spoken.
 
 Do not:
 - Do not reword, formalize, summarize, or "improve" anything else. Keep their
