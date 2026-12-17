@@ -28,6 +28,9 @@ class ConchaAccessibilityService : AccessibilityService() {
         return super.onUnbind(intent)
     }
 
+    /** The package name of the app in front (for example "com.google.android.gm"). Only the name, never its contents. */
+    fun foregroundPackage(): String? = rootInActiveWindow?.packageName?.toString()
+
     /** True while the on-screen keyboard is showing. */
     fun keyboardOpen(): Boolean =
         windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }

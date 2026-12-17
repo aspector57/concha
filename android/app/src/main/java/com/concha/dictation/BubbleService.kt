@@ -165,7 +165,8 @@ class BubbleService : Service() {
             setMode(Mode.WORKING)                       // orange: working
             dictator.stop { outcome -> main.post { finish(outcome) } }
         } else {
-            val problem = dictator.start()
+            val app = EmailApps.nameFor(ConchaAccessibilityService.instance?.foregroundPackage())
+            val problem = dictator.start(app)
             if (problem != null) toast(problem) else setMode(Mode.LISTENING)   // green: listening
         }
     }

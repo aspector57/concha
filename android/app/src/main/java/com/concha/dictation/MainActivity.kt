@@ -190,6 +190,7 @@ class MainActivity : Activity() {
         val language = if (o.model.endsWith(".en")) "en" else com.concha.dictation.Settings.language(this).ifEmpty { "auto" }
         debugText.text = "DEBUG: last dictation\n" +
             "Model: ${o.model}, language: $language\n" +
+            "Email mode: ${o.emailApp ?: "off (not an email app)"}\n" +
             "Heard %.1f s, loudest moment %.3f, total %.1f s\n\n".format(o.speechSeconds, o.loudest, o.totalSeconds) +
             "Whisper heard:\n${o.raw.ifEmpty { "(nothing)" }}\n\n" +
             "After cleanup and corrections:\n${o.text ?: "(nothing)"}" +

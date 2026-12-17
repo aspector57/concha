@@ -38,6 +38,7 @@ green listening, orange working; shows only while the keyboard is open; types by
 Accessibility service), Settings (model, microphone source, language, word list, corrections, teach-a-word),
 debug view, Accuracy test (read sentences, scored), Cleanup check (old vs new cleanup instructions).
 Keep `Cleaner.PROMPT` in step with `CLEANUP_SYSTEM_PROMPT` in `core/concha_clean.py`.
+Also done: email mode (Gmail, Outlook, Samsung Email and a few more email apps; switch in Settings; only app names are sent, never screen contents). Webmail in a browser is not detected.
 Not done: light/dark mode, saving the logo position across restarts, syncing words/corrections with the Mac,
 deleting downloaded models. The Mac app still has the older cleanup wording until the owner next applies the
 change and rebuilds it.

@@ -12,7 +12,8 @@ import kotlin.math.sqrt
 /** What came out of one dictation. [text] is null when there is nothing to type. */
 data class Outcome(val text: String?, val note: String, val cleaned: Boolean = false,
                    val speechSeconds: Double = 0.0, val totalSeconds: Double = 0.0, val model: String = "",
-                   val raw: String = "", val loudest: Double = 0.0, val audio: FloatArray? = null)
+                   val raw: String = "", val loudest: Double = 0.0, val audio: FloatArray? = null,
+                   val emailApp: String? = null)
 
 /**
  * The whole dictation pipeline, shared by the app screen and the floating button:
@@ -26,6 +27,7 @@ class Dictator(context: Context) {
     private var loudSlices = 0              // 50 ms slices that are clearly speech
     private var loudest = 0.0
     private var recorder: Thread? = null
+    private var contextApp: String? = null
 
     @Volatile var isRecording = false; private set
     @Volatile var isWorking = false; private set
@@ -42,7 +44,8 @@ class Dictator(context: Context) {
         context.getSharedPreferences("concha", Context.MODE_PRIVATE).getString("claude_key", "") ?: ""
 
     /** Starts listening. Returns a plain-English problem, or null if it started. */
-    fun start(): String? {
+    /** [app] is the name of the email app the text is going to, or null. */
+    fun start(app: String? = null): String? {
         if (isWorking) return "Still finishing the last one."
         if (isRecording) return null
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -50,6 +53,7 @@ class Dictator(context: Context) {
         if (!SpeechModel.get(context).isDownloaded())
             return "Open Concha once so it can download the speech model (Settings may have switched models)."
         audio.clear(); loudSlices = 0; loudest = 0.0
+        contextApp = app
         isRecording = true
         recorder = thread { recordLoop() }
         return null
@@ -147,19 +151,20 @@ class Dictator(context: Context) {
             return Outcome(null, "Didn't catch any words.")
 
         val corrections = Settings.corrections(context)
+        val emailApp = if (Settings.emailMode(context)) contextApp else null
         fun took() = (System.currentTimeMillis() - started) / 1000.0
         val key = savedKey()
         if (key.isEmpty())
             return Outcome(Settings.applyCorrections(raw, corrections),
                 "Not cleaned up: open Concha and tap \"Claude key\" to add your key.",
-                false, seconds, took(), model.name, raw, loudest, samples)
+                false, seconds, took(), model.name, raw, loudest, samples, emailApp)
         return try {
-            val cleaned = Cleaner.clean(key, raw, Settings.vocabulary(context))
-            Outcome(Settings.applyCorrections(cleaned, corrections), "", true, seconds, took(), model.name, raw, loudest, samples)
+            val cleaned = Cleaner.clean(key, raw, Settings.vocabulary(context), emailApp = emailApp)
+            Outcome(Settings.applyCorrections(cleaned, corrections), "", true, seconds, took(), model.name, raw, loudest, samples, emailApp)
         } catch (e: Exception) {
             Outcome(Settings.applyCorrections(raw, corrections),
                 "Cleanup failed (${e.message}), so this is the uncleaned text.",
-                false, seconds, took(), model.name, raw, loudest, samples)
+                false, seconds, took(), model.name, raw, loudest, samples, emailApp)
         }
     }
 }

@@ -27,6 +27,10 @@ object Settings {
         prefs(c).getString("mic", "standard").takeIf { v -> MIC_SOURCES.any { it.first == v } } ?: "standard"
     fun setMicSource(c: Context, v: String) = prefs(c).edit().putString("mic", v).apply()
 
+    /** Email mode: tell Claude the email app's name so it can lay the text out as an email. On by default. */
+    fun emailMode(c: Context): Boolean = prefs(c).getBoolean("email_mode", true)
+    fun setEmailMode(c: Context, on: Boolean) = prefs(c).edit().putBoolean("email_mode", on).apply()
+
     fun language(c: Context): String =
         prefs(c).getString("language", "en").takeIf { v -> LANGUAGES.any { it.second == v } } ?: "en"
     fun setLanguage(c: Context, v: String) = prefs(c).edit().putString("language", v).apply()

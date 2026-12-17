@@ -11,6 +11,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -39,6 +40,7 @@ class SettingsActivity : Activity() {
     private lateinit var languageSpinner: Spinner
     private lateinit var wordsField: EditText
     private lateinit var correctionsField: EditText
+    private lateinit var emailBox: CheckBox
 
     // Teach a word
     private val dictator by lazy { Dictator(this) }
@@ -81,6 +83,14 @@ class SettingsActivity : Activity() {
         column.addView(grid)
         modelStatus = label("", 14f, muted)
         column.addView(modelStatus)
+
+        // --- Email mode ---
+        column.addView(heading("Email mode"))
+        column.addView(label("When you dictate in an email app (Gmail, Outlook, Samsung Email and a few more), Concha tells Claude the app's name so it can lay your words out as an email: greeting on its own line, paragraphs, sign-off on its own lines. It never adds words you didn't say. In other apps nothing changes. Turn this off to send no app names.", 14f, muted))
+        emailBox = CheckBox(this).apply {
+            text = "Use email mode"; setTextColor(Color.WHITE); isChecked = Settings.emailMode(this@SettingsActivity)
+        }
+        column.addView(emailBox)
 
         // --- Microphone ---
         column.addView(heading("Microphone"))
@@ -293,6 +303,7 @@ class SettingsActivity : Activity() {
         if (downloading) { Toast.makeText(this, "Wait for the download to finish.", Toast.LENGTH_SHORT).show(); return }
         Settings.setModel(this, chosenModel)
         Settings.setMicSource(this, chosenMic)
+        Settings.setEmailMode(this, emailBox.isChecked)
         Settings.setLanguage(this, Settings.LANGUAGES[languageSpinner.selectedItemPosition].second)
         Settings.setWordsText(this, wordsField.text.toString())
         Settings.setCorrectionsText(this, correctionsField.text.toString())

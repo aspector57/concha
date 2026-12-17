@@ -74,6 +74,24 @@ class CleanupCheckActivity : Activity() {
             "Yeah, so basically what I'm trying to say is we need to move faster on this.", true)
     )
 
+    /** Email mode checks: Claude gets "Gmail" as the app. Right = same words as [expected], plus line breaks if [needsBreaks]. */
+    private data class EmailCase(val label: String, val heard: String, val expected: String, val needsBreaks: Boolean)
+
+    private val emailCases = listOf(
+        EmailCase("Greeting, body, sign-off",
+            "Hi Sarah, thanks for sending that over. I looked at it this morning and it all looks good. Can we talk Thursday about the budget? Thanks, Aaron",
+            "Hi Sarah, thanks for sending that over. I looked at it this morning and it all looks good. Can we talk Thursday about the budget? Thanks, Aaron", true),
+        EmailCase("No greeting or sign-off (must add none)",
+            "Can you send me the invoice by Friday? I need it for the report.",
+            "Can you send me the invoice by Friday? I need it for the report.", false),
+        EmailCase("Change of mind inside an email",
+            "Hey Mike, let's meet at 3, actually 4. Best, Aaron",
+            "Hey Mike, let's meet at 4. Best, Aaron", true),
+        EmailCase("Sign-off only",
+            "I will have the draft ready tomorrow morning. Thanks, Aaron",
+            "I will have the draft ready tomorrow morning. Thanks, Aaron", false)
+    )
+
     private lateinit var output: TextView
     private lateinit var runButton: Button
     @Volatile private var report = ""
@@ -139,7 +157,17 @@ class CleanupCheckActivity : Activity() {
                 }
                 lines.append("\n")
             }
-            val head = "CLEANUP CHECK\nOld instructions: $oldRight of ${cases.size} right\nNew instructions: $newRight of ${cases.size} right\n\n"
+            // ---- Email mode (new instructions, app = Gmail) ----
+            var emailRight = 0
+            lines.append("EMAIL MODE (app: Gmail)\n")
+            for ((n, c) in emailCases.withIndex()) {
+                runOnUiThread { output.text = "Working on email check ${n + 1} of ${emailCases.size}...\n\n$lines" }
+                val out = try { Cleaner.clean(key, c.heard, emptyList(), Cleaner.PROMPT, "Gmail") } catch (e: Exception) { "ERROR: ${e.message}" }
+                val good = Scoring.words(out) == Scoring.words(c.expected) && (!c.needsBreaks || out.contains('\n'))
+                if (good) emailRight++
+                lines.append("E${n + 1}. ${c.label}\n   ${if (good) "✓" else "✗"}\n   gave:\n${out.prependIndent("      ")}\n\n")
+            }
+            val head = "CLEANUP CHECK\nEmail mode: $emailRight of ${emailCases.size} right\n\nOld instructions: $oldRight of ${cases.size} right\nNew instructions: $newRight of ${cases.size} right\n\n"
             report = head + lines
             runOnUiThread { output.text = report; runButton.isEnabled = true }
         }

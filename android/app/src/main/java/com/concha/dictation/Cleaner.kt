@@ -75,9 +75,20 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
 
     /** Returns the cleaned text. Throws an Exception with a plain message if it fails. */
     /** The cleanup rules, plus your personal word list if you have one (same wording as the Mac app). */
-    private fun systemPrompt(base: String, vocabulary: List<String>): String {
-        if (vocabulary.isEmpty()) return base
-        return base +
+    /** One extra instruction, used only when you dictate into an email app. Same wording as the Mac core. */
+    private fun emailHint(app: String) =
+        "\nThe text is being dictated into an email app ($app). Format it the way an" +
+        " email is laid out: put a greeting (like \"Hi Sarah,\") on its own line if the" +
+        " speaker said one, start a new paragraph when the speaker moves to a new topic," +
+        " and put a sign-off (like \"Thanks,\" and the name) on its own lines if the" +
+        " speaker said one. Only format what the speaker actually said: never add a" +
+        " greeting, a sign-off, a subject line, or any other words they did not dictate." +
+        " If they dictated no greeting or sign-off, add none.\n"
+
+    private fun systemPrompt(base: String, vocabulary: List<String>, emailApp: String?): String {
+        val withEmail = if (emailApp != null) base + emailHint(emailApp) else base
+        if (vocabulary.isEmpty()) return withEmail
+        return withEmail +
             "\n\nThe speaker's personal word list (names and terms, spelled the way they want):\n" +
             vocabulary.joinToString("\n") { "- $it" } +
             "\nIf the transcript has a word that sounds like one of these, use the listed" +
@@ -85,11 +96,11 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
             " speaker did not say."
     }
 
-    fun clean(apiKey: String, rawText: String, vocabulary: List<String> = emptyList(), prompt: String = PROMPT): String {
+    fun clean(apiKey: String, rawText: String, vocabulary: List<String> = emptyList(), prompt: String = PROMPT, emailApp: String? = null): String {
         val body = JSONObject()
             .put("model", MODEL)
             .put("max_tokens", 4096)
-            .put("system", systemPrompt(prompt, vocabulary))
+            .put("system", systemPrompt(prompt, vocabulary, emailApp))
             .put(
                 "messages", JSONArray().put(
                     JSONObject()

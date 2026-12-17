@@ -167,22 +167,37 @@ def make_client():
     return anthropic.Anthropic()  # finds `ant auth login` or ANTHROPIC_API_KEY
 
 
-def system_prompt(vocabulary=None) -> str:
-    """The cleanup instructions, plus the user's personal word list if they have one."""
-    if not vocabulary:
-        return CLEANUP_SYSTEM_PROMPT
-    listed = "\n".join(f"- {word}" for word in vocabulary)
+def email_hint(app_name: str) -> str:
+    """One extra instruction, used only when the speaker is dictating into an email app."""
     return (
-        CLEANUP_SYSTEM_PROMPT
-        + "\nThe speaker's personal word list (names and terms, spelled the way they want):\n"
-        + listed
-        + "\nIf the transcript has a word that sounds like one of these, use the listed"
-        " spelling. This list is only a spelling guide: never add a word from it that the"
-        " speaker did not say.\n"
+        f"\nThe text is being dictated into an email app ({app_name}). Format it the way an"
+        " email is laid out: put a greeting (like \"Hi Sarah,\") on its own line if the"
+        " speaker said one, start a new paragraph when the speaker moves to a new topic,"
+        " and put a sign-off (like \"Thanks,\" and the name) on its own lines if the"
+        " speaker said one. Only format what the speaker actually said: never add a"
+        " greeting, a sign-off, a subject line, or any other words they did not dictate."
+        " If they dictated no greeting or sign-off, add none.\n"
     )
 
 
-def clean(client, raw_text: str, model: str, vocabulary=None) -> str:
+def system_prompt(vocabulary=None, email_app=None) -> str:
+    """The cleanup instructions, plus the user's word list and the email hint when they apply."""
+    prompt = CLEANUP_SYSTEM_PROMPT
+    if vocabulary:
+        listed = "\n".join(f"- {word}" for word in vocabulary)
+        prompt += (
+            "\nThe speaker's personal word list (names and terms, spelled the way they want):\n"
+            + listed
+            + "\nIf the transcript has a word that sounds like one of these, use the listed"
+            " spelling. This list is only a spelling guide: never add a word from it that the"
+            " speaker did not say.\n"
+        )
+    if email_app:
+        prompt += email_hint(email_app)
+    return prompt
+
+
+def clean(client, raw_text: str, model: str, vocabulary=None, email_app=None) -> str:
     """Ask Claude to remove fillers and self-corrections.
 
     This is the ONLY function that talks to Claude. To switch AI providers
@@ -194,7 +209,7 @@ def clean(client, raw_text: str, model: str, vocabulary=None) -> str:
         response = client.beta.messages.create(
             model=model,
             max_tokens=4096,
-            system=system_prompt(vocabulary),
+            system=system_prompt(vocabulary, email_app),
             # Cleanup is simple, so ask for light thinking to keep it quick.
             output_config={"effort": "low"},
             # If Claude declines for safety reasons, retry on a backup model.
