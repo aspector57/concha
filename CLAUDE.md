@@ -24,12 +24,28 @@ progress. Mac app milestones, in order:
    `~/Library/Application Support/Concha/.env`, log in `~/Library/Logs/Concha.log`).
    The owner's copy is in /Applications. Every rebuild is a new app to macOS, so the
    Accessibility and Input Monitoring entries must be removed and re-added after a rebuild.
-Only after the Mac app works do we start `android/` or other operating systems.
+The Mac app works, so `android/` is now in progress (see below). Other operating systems come later.
+
+## Android app (in progress, `android/`)
+Plain Kotlin, no UI libraries. Built and tested on the owner's Galaxy S23. Built in the container
+(Android SDK in /opt/android-sdk; `gradle :app:assembleDebug` with `ANDROID_HOME=/opt/android-sdk`).
+The test app file is `android/test-app/concha-test.apk`; the owner downloads it from GitHub on the phone
+(GitHub > file > View raw) and installs it over the old one. The version number shows at the bottom of
+the main screen: use it to tell which build is installed.
+Done: on-device Whisper via sherpa-onnx (model downloaded on first launch; base, base.en, small, small.en),
+Claude cleanup (`Cleaner.kt` is the only file that talks to Claude), floating Concha logo (faint when idle,
+green listening, orange working; shows only while the keyboard is open; types by pasting through an
+Accessibility service), Settings (model, microphone source, language, word list, corrections, teach-a-word),
+debug view, Accuracy test (read sentences, scored), Cleanup check (old vs new cleanup instructions).
+Keep `Cleaner.PROMPT` in step with `CLEANUP_SYSTEM_PROMPT` in `core/concha_clean.py`.
+Not done: light/dark mode, saving the logo position across restarts, syncing words/corrections with the Mac,
+deleting downloaded models. The Mac app still has the older cleanup wording until the owner next applies the
+change and rebuilds it.
 
 ## Folder layout
 - `core/`    Shared voice-cleanup logic and the first test script. The "brain".
 - `desktop/` Laptop app, Mac first. In progress (see milestones above).
-- `android/` Android app (later). Placeholder only for now.
+- `android/` Android app. In progress (see above).
 
 ## Cleanup rules (the product's personality)
 - Remove filler words (um, uh), stutters, and resolve self-corrections
