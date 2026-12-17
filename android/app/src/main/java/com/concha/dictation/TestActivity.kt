@@ -170,6 +170,9 @@ class TestActivity : Activity() {
         track = t
     }
 
+    /** A number like 2.3, formatted on its own (never mixed into text that contains a percent sign). */
+    private fun seconds(x: Double) = "%.1f".format(x)
+
     private fun rawScore(i: Int) = results[i]?.takeIf { it.text != null }?.let { score(prompts[i].spoken, it.raw) }
     private fun cleanScore(i: Int) = results[i]?.takeIf { it.text != null }?.let { score(prompts[i].ideal, it.text!!) }
 
@@ -177,7 +180,7 @@ class TestActivity : Activity() {
         val o = results[i] ?: return
         resultViews[i].text = if (o.text == null) "No result: ${o.note}" else
             "Whisper heard: ${o.raw}\n  → ${rawScore(i)}% match to what you read\n\n" +
-            "After cleanup: ${o.text}\n  → ${cleanScore(i)}% match to the ideal result  (%.1f s)".format(o.totalSeconds)
+            "After cleanup: ${o.text}\n  → ${cleanScore(i)}% match to the ideal result  (${seconds(o.totalSeconds)} s)"
     }
 
     private fun updateSummary() {
@@ -205,7 +208,7 @@ class TestActivity : Activity() {
             if (o.text == null) { sb.append("Result:   none (${o.note})\n"); continue }
             sb.append("Whisper:  ${o.raw}\n")
             sb.append("Cleaned:  ${o.text}\n")
-            sb.append("Scores:   Whisper ${rawScore(i)}%, cleaned ${cleanScore(i)}%, %.1f s, loudest %.3f\n".format(o.totalSeconds, o.loudest))
+            sb.append("Scores:   Whisper ${rawScore(i)}%, cleaned ${cleanScore(i)}%, ${seconds(o.totalSeconds)} s, loudest ${"%.3f".format(o.loudest)}\n")
         }
         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
             .setPrimaryClip(ClipData.newPlainText("Concha test", sb.toString()))
