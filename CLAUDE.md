@@ -61,15 +61,19 @@ way: no other part of the app should depend on one AI company. Speech-to-text is
 Whisper and independent of any provider. If the owner switches providers later, replace
 `clean()`, then re-test the cleanup quality on their own recordings.
 
-## Planned later: email mode (not built yet)
-When the app can tell the owner is writing an email (Mail, Outlook, or a webmail tab),
-it adds one hint to the cleanup prompt so the text is formatted as an email: greeting on
-its own line, paragraph breaks, sign-off on its own line. Rules:
+## Email mode (built on Android; Mac core ready, Mac wiring not done)
+When the owner dictates into an email app, one hint is added to the cleanup prompt so the text is
+formatted as an email: greeting on its own line, paragraph breaks, sign-off on its own line. It is
+automatic: no separate app or mode to switch on. Rules:
 - Only format what the owner actually said. Never add a greeting, sign-off, or any words
   they did not dictate.
 - Every other app gets the normal cleanup. No per-app tone changes.
-- The hint includes the app name, so it must be easy to turn off (privacy).
-- Build this only after the basic laptop app works.
+- The hint includes the app name, so it is easy to turn off (Settings > Email mode; privacy).
+- Android: the Accessibility service reports only the front app's package name (never screen
+  contents); `EmailApps.kt` lists the email apps; `Cleaner.kt` adds the hint. Webmail in a browser
+  is not detected.
+- Mac: `email_app` support exists in `core/concha_clean.py`; reading the front app and a switch still
+  need to be added to `desktop/` and tested on the Mac.
 
 ## Model choice
 Cleanup defaults to `claude-haiku-5-5`: on the owner's test recordings it was as
