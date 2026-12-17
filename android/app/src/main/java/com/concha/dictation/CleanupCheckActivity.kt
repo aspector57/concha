@@ -113,11 +113,8 @@ class CleanupCheckActivity : Activity() {
         setPadding(0, 6, 0, 6)
     }
 
-    private fun words(s: String) =
-        s.lowercase().replace(Regex("[^a-z0-9' ]"), " ").split(' ').filter { it.isNotEmpty() }
-
     /** Right if the words match the expected result (capitals and punctuation do not count). */
-    private fun ok(got: String, expected: String) = words(got) == words(expected)
+    private fun ok(got: String, expected: String) = Scoring.words(got) == Scoring.words(expected)
 
     private fun run() {
         val key = getSharedPreferences("concha", MODE_PRIVATE).getString("claude_key", "") ?: ""

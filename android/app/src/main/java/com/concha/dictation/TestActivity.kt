@@ -161,21 +161,6 @@ class TestActivity : Activity() {
 
     // ----- scoring -----
 
-    private fun words(s: String) =
-        s.lowercase().replace(Regex("[^a-z0-9' ]"), " ").split(' ').filter { it.isNotEmpty() }
-
-    /** How much of [expected] was matched by [got], 0 to 100 (word by word, ignoring capitals and punctuation). */
-    private fun score(expected: String, got: String): Int {
-        val a = words(expected); val b = words(got)
-        if (a.isEmpty()) return 0
-        val d = Array(a.size + 1) { IntArray(b.size + 1) }
-        for (x in 0..a.size) d[x][0] = x
-        for (y in 0..b.size) d[0][y] = y
-        for (x in 1..a.size) for (y in 1..b.size)
-            d[x][y] = minOf(d[x - 1][y] + 1, d[x][y - 1] + 1, d[x - 1][y - 1] + if (a[x - 1] == b[y - 1]) 0 else 1)
-        return maxOf(0, 100 - d[a.size][b.size] * 100 / a.size)
-    }
-
     /** Plays the recording through the speaker so you can hear exactly what Whisper got. It stays on the phone. */
     private fun play(samples: FloatArray) {
         track?.release()
@@ -195,8 +180,8 @@ class TestActivity : Activity() {
     /** A number like 2.3, formatted on its own (never mixed into text that contains a percent sign). */
     private fun seconds(x: Double) = "%.1f".format(x)
 
-    private fun rawScore(i: Int) = results[i]?.takeIf { it.text != null }?.let { score(prompts[i].spoken, it.raw) }
-    private fun cleanScore(i: Int) = results[i]?.takeIf { it.text != null }?.let { score(prompts[i].ideal, it.text!!) }
+    private fun rawScore(i: Int) = results[i]?.takeIf { it.text != null }?.let { Scoring.score(prompts[i].spoken, it.raw) }
+    private fun cleanScore(i: Int) = results[i]?.takeIf { it.text != null }?.let { Scoring.score(prompts[i].ideal, it.text!!) }
 
     private fun render(i: Int) {
         val o = results[i] ?: return
