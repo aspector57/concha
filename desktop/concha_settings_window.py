@@ -57,13 +57,34 @@ def _rgb(hex_color: str):
     return NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 1.0)
 
 
-BLACK = _rgb("#0A0A0B")     # window
-PANEL = _rgb("#17171A")     # boxes and fields
-PANEL_HI = _rgb("#232328")  # secondary buttons
-LINE = _rgb("#2E2E34")      # thin borders
-TEXT = _rgb("#F4F4F5")
-MUTED = _rgb("#9A9AA3")
-ORANGE = _rgb("#E8571A")    # the accent: deep, vibrant, a little darker than Claude's orange
+PALETTES = {
+    "dark": dict(BLACK="#0A0A0B", PANEL="#17171A", PANEL_HI="#232328", LINE="#2E2E34",
+                 TEXT="#F4F4F5", MUTED="#9A9AA3", ORANGE="#E8571A"),
+    "light": dict(BLACK="#F7F5F2", PANEL="#FFFFFF", PANEL_HI="#ECE8E2", LINE="#DDD7CF",
+                  TEXT="#1A1A1C", MUTED="#6B6760", ORANGE="#DB4F12"),
+}
+WHITE = _rgb("#FFFFFF")  # text on the orange buttons, in both themes
+THEME = "dark"
+
+
+def set_theme(name: str) -> str:
+    """Pick the colors: "dark", "light", or "system" (follow the Mac). Returns the theme used.
+    The colors are module-level names that the drawing code reads when it builds the window."""
+    global THEME, BLACK, PANEL, PANEL_HI, LINE, TEXT, MUTED, ORANGE
+    if name == "system":
+        best = NSApplication.sharedApplication().effectiveAppearance().bestMatchFromAppearancesWithNames_(
+            ["NSAppearanceNameAqua", "NSAppearanceNameDarkAqua"])
+        name = "dark" if "Dark" in str(best) else "light"
+    if name not in PALETTES:
+        name = "dark"
+    THEME = name
+    colors = {key: _rgb(value) for key, value in PALETTES[name].items()}
+    BLACK, PANEL, PANEL_HI, LINE = colors["BLACK"], colors["PANEL"], colors["PANEL_HI"], colors["LINE"]
+    TEXT, MUTED, ORANGE = colors["TEXT"], colors["MUTED"], colors["ORANGE"]
+    return name
+
+
+set_theme("dark")  # until a window is opened with the user's choice
 
 WIDTH, HEIGHT = 600, 640
 HEADER, TABBAR, FOOTER = 96, 44, 68
@@ -89,7 +110,8 @@ def _styled(text, color, size=13, bold=False, center=False):
     return NSAttributedString.alloc().initWithString_attributes_(text, attributes)
 
 
-def _label(text, x, y, w, h, size=13, color=TEXT, bold=False, wrap=False):
+def _label(text, x, y, w, h, size=13, color=None, bold=False, wrap=False):
+    color = color if color is not None else TEXT
     make = NSTextField.wrappingLabelWithString_ if wrap else NSTextField.labelWithString_
     field = make(text)
     field.setFrame_(NSMakeRect(x, y, w, h))
@@ -106,14 +128,14 @@ def _button(title, x, y, w, h, target, action, primary=False):
     b.setWantsLayer_(True)
     b.layer().setCornerRadius_(8)
     b.layer().setBackgroundColor_((ORANGE if primary else PANEL_HI).CGColor())
-    b.setAttributedTitle_(_styled(title, TEXT, 13, bold=True, center=True))
+    b.setAttributedTitle_(_styled(title, WHITE if primary else TEXT, 13, bold=True, center=True))
     b.setTarget_(target)
     b.setAction_(action)
     return b
 
 
-def _set_button_title(button, title, color=TEXT):
-    button.setAttributedTitle_(_styled(title, color, 13, bold=True, center=True))
+def _set_button_title(button, title, primary=False):
+    button.setAttributedTitle_(_styled(title, WHITE if primary else TEXT, 13, bold=True, center=True))
 
 
 def _field(x, y, w, h, placeholder=""):
@@ -206,6 +228,7 @@ class SettingsController(NSObject):
         self.on_saved = on_saved
         self.teacher = teacher  # the engine, for "teach a word" (None when run alone)
         self.settings = cs.load_settings(settings_path)
+        set_theme(self.settings["appearance"])
         self.rows = [[f["heard"], f["write"]] for f in self.settings["corrections"]]
         self.teach_state = "idle"  # idle -> recording -> working -> idle
         self._build()
@@ -221,7 +244,8 @@ class SettingsController(NSObject):
         )
         win.setTitlebarAppearsTransparent_(True)
         win.setTitleVisibility_(1)  # hide the title text
-        win.setAppearance_(NSAppearance.appearanceNamed_("NSAppearanceNameDarkAqua"))
+        win.setAppearance_(NSAppearance.appearanceNamed_(
+            "NSAppearanceNameDarkAqua" if THEME == "dark" else "NSAppearanceNameAqua"))
         win.setBackgroundColor_(BLACK)
         win.setReleasedWhenClosed_(False)
         win.setDelegate_(self)
@@ -247,7 +271,10 @@ class SettingsController(NSObject):
         root.addSubview_(tile)
         if LOGO.exists():
             logo = NSImageView.alloc().initWithFrame_(NSMakeRect(9, 9, 34, 34))
-            logo.setImage_(NSImage.alloc().initWithContentsOfFile_(str(LOGO)))
+            image = NSImage.alloc().initWithContentsOfFile_(str(LOGO))
+            image.setTemplate_(True)  # so it can be tinted: white on dark, dark on light
+            logo.setImage_(image)
+            logo.setContentTintColor_(TEXT)
             logo.setImageScaling_(3)  # shrink to fit, keep proportions
             tile.addSubview_(logo)
         root.addSubview_(_label("Concha", 92, HEIGHT - 62, 300, 30, size=24, bold=True))
@@ -309,8 +336,17 @@ class SettingsController(NSObject):
         page.addSubview_(popup)
         self.popup = popup
 
-        page.addSubview_(_label("Startup", 26, h - 176, 400, 20, bold=True))
-        box = NSButton.alloc().initWithFrame_(NSMakeRect(26, h - 210, 400, 24))
+        page.addSubview_(_label("Appearance", 26, h - 170, 400, 20, bold=True))
+        look = NSPopUpButton.alloc().initWithFrame_pullsDown_(NSMakeRect(26, h - 208, 300, 30), False)
+        for name, value in cs.APPEARANCES:
+            look.addItemWithTitle_(name)
+            if value == self.settings["appearance"]:
+                look.selectItemWithTitle_(name)
+        page.addSubview_(look)
+        self.look_popup = look
+
+        page.addSubview_(_label("Startup", 26, h - 262, 400, 20, bold=True))
+        box = NSButton.alloc().initWithFrame_(NSMakeRect(26, h - 296, 400, 24))
         box.setButtonType_(3)  # a checkbox
         box.setAttributedTitle_(_styled("Open Concha when I log in", TEXT))
         box.setContentTintColor_(ORANGE)
@@ -320,7 +356,7 @@ class SettingsController(NSObject):
             box.setEnabled_(False)
             page.addSubview_(_label(
                 "Only works in the installed Concha app (not when run from Terminal).",
-                48, h - 232, 500, 16, size=11, color=MUTED))
+                48, h - 318, 500, 16, size=11, color=MUTED))
         page.addSubview_(box)
         self.login_box = box
         return page
@@ -460,7 +496,7 @@ class SettingsController(NSObject):
                 self.teach_status.setStringValue_(problem)
                 return
             self.teach_state = "recording"
-            _set_button_title(self.teach_button, "\u25A0  Stop")
+            _set_button_title(self.teach_button, "\u25A0  Stop", primary=True)
             self.teach_status.setStringValue_("Listening... say the word, then press Stop.")
             self._enable_teach_row(False)
         elif self.teach_state == "recording":
@@ -472,7 +508,7 @@ class SettingsController(NSObject):
     def _teach_finished(self, text: str) -> None:
         self.teach_state = "idle"
         self.teach_button.setEnabled_(True)
-        _set_button_title(self.teach_button, "\u25CF  Record a word")
+        _set_button_title(self.teach_button, "\u25CF  Record a word", primary=True)
         if text:
             self.heard_field.setStringValue_(text)
             self.write_field.setStringValue_("")
@@ -503,7 +539,9 @@ class SettingsController(NSObject):
             "language": cs.LANGUAGES[self.popup.indexOfSelectedItem()][1],
             "words": cs.parse_words(str(self.words_text.string())),
             "corrections": cs.parse_corrections(self.rows),
+            "appearance": cs.APPEARANCES[self.look_popup.indexOfSelectedItem()][1],
         }
+        look_changed = settings["appearance"] != self.settings["appearance"]
         try:
             cs.save_settings(self.settings_path, settings)
             if self.app_path:
@@ -512,6 +550,9 @@ class SettingsController(NSObject):
             print(f"Could not save settings: {e}", flush=True)
         self.on_saved(settings)
         self.window.close()
+        if look_changed:  # show the window again in the new look
+            AppHelper.callAfter(
+                show_settings, self.settings_path, self.app_path, self.on_saved, self.teacher)
 
     @objc.IBAction
     def cancelClicked_(self, _sender):

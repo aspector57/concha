@@ -27,7 +27,10 @@ LANGUAGES = [
     ("Auto-detect (a bit slower)", "auto"),
 ]
 
-DEFAULTS = {"language": "en", "words": [], "corrections": []}
+# How the settings window looks: (name shown, value).
+APPEARANCES = [("Dark", "dark"), ("Light", "light"), ("Match my Mac", "system")]
+
+DEFAULTS = {"language": "en", "words": [], "corrections": [], "appearance": "dark"}
 
 MAX_WORDS = 200  # more than this would crowd the prompts we send
 MAX_WORD_LENGTH = 60
@@ -104,6 +107,8 @@ def load_settings(path: Path) -> dict:
         if isinstance(data.get("words"), list):
             settings["words"] = parse_words("\n".join(str(w) for w in data["words"]))
         settings["corrections"] = parse_corrections(data.get("corrections"))
+        if data.get("appearance") in [value for _, value in APPEARANCES]:
+            settings["appearance"] = data["appearance"]
     return settings
 
 
