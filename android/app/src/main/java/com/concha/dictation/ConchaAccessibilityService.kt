@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 /**
  * Types the dictated text into the box you were using, by pasting from the clipboard.
@@ -12,10 +13,24 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 class ConchaAccessibilityService : AccessibilityService() {
 
-    override fun onServiceConnected() { instance = this }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}   // deliberately ignored
+    override fun onServiceConnected() { instance = this; BubbleService.current?.refreshVisibility() }
+
+    // The only thing we watch is whether the keyboard window is on screen, so the floating
+    // button can show and hide with it. Nothing on the screen is read.
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) BubbleService.current?.refreshVisibility()
+    }
+
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean {
+        instance = null
+        BubbleService.current?.refreshVisibility()
+        return super.onUnbind(intent)
+    }
+
+    /** True while the on-screen keyboard is showing. */
+    fun keyboardOpen(): Boolean =
+        windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
 
     /** Pastes whatever is on the clipboard into the focused text box. Returns true if it worked. */
     fun pasteIntoFocusedField(): Boolean {
