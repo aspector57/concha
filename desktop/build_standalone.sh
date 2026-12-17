@@ -59,10 +59,16 @@ if [ -d "$MLX_SRC/lib" ] && [ -d "$MLX_DST" ]; then
   rm -rf "$MLX_DST/lib"
   cp -R "$MLX_SRC/lib" "$MLX_DST/lib"
   rm -rf "$MLX_DST/lib/cmake"
-  # ...and a few small helper files that mlx's core.so imports by name.
-  for f in _reprlib_fix.py extension.py; do
-    [ -f "$MLX_SRC/$f" ] && cp "$MLX_SRC/$f" "$MLX_DST/$f"
-  done
+  # ...and a few small helper files that mlx's core.so imports by name. These must go
+  # inside the zip file where py2app keeps the rest of mlx's Python code.
+  "$PY" - "$MLX_SRC" "dist/standalone/Concha.app/Contents/Resources/lib/python313.zip" <<'ZEOF'
+import os, sys, zipfile
+src, zpath = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(zpath, "a") as z:
+    for name in ("_reprlib_fix.py", "extension.py"):
+        if os.path.exists(os.path.join(src, name)):
+            z.write(os.path.join(src, name), "mlx/" + name)
+ZEOF
 fi
 
 # 4. sign it for this Mac only
