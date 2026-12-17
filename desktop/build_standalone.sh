@@ -28,8 +28,28 @@ iconutil -c icns "$ICONSET" -o build/Concha.icns
 
 # 3. build (PYTHONPATH lets the builder find our own modules)
 rm -rf build/py2app dist/standalone
-PYTHONPATH="$PROJECT/core:$PROJECT/desktop" "$PY" desktop/setup_app.py py2app \
-  --dist-dir dist/standalone --bdist-base build/py2app
+# The scanner needs a very large "depth" and stack to read the big libraries, so we
+# start it from a small wrapper that raises both limits.
+PYTHONPATH="$PROJECT/core:$PROJECT/desktop" "$PY" - <<'PYEOF'
+import runpy, sys, threading, traceback
+sys.setrecursionlimit(60000)
+threading.stack_size(512 * 1024 * 1024)
+sys.argv = ["desktop/setup_app.py", "py2app", "--dist-dir", "dist/standalone",
+            "--bdist-base", "build/py2app"]
+result = {"code": 0}
+def go():
+    try:
+        runpy.run_path("desktop/setup_app.py", run_name="__main__")
+    except SystemExit as e:
+        result["code"] = e.code or 0
+    except BaseException:
+        traceback.print_exc()
+        result["code"] = 1
+t = threading.Thread(target=go)
+t.start()
+t.join()
+sys.exit(result["code"])
+PYEOF
 
 # 4. sign it for this Mac only
 codesign --force --deep --sign - dist/standalone/Concha.app

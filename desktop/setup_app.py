@@ -15,15 +15,16 @@ ASSETS = [
 OPTIONS = {
     "argv_emulation": False,
     "iconfile": "build/Concha.icns",
-    "includes": ["concha_clean", "concha_dictate"],
+    # mlx is a "namespace" package, so its parts are listed one by one.
+    "includes": ["concha_clean", "concha_dictate", "mlx", "mlx.core", "mlx.nn", "mlx.utils"],
     # Whole packages whose data files (speech tables, GPU code...) must come along.
     "packages": [
-        "mlx", "mlx_whisper", "faster_whisper", "ctranslate2", "onnxruntime",
+        "mlx_whisper", "faster_whisper", "ctranslate2", "onnxruntime",
         "anthropic", "httpx2", "pydantic", "numpy", "sounddevice", "rumps", "pynput",
         "dotenv", "huggingface_hub", "tiktoken", "av", "tqdm",
     ],
-    # Big things we do not use at runtime.
-    "excludes": ["torch", "tkinter", "matplotlib", "scipy", "IPython", "pytest"],
+    # Big things we do not use at runtime. (scipy IS needed by mlx_whisper.)
+    "excludes": ["torch", "tkinter", "matplotlib", "IPython", "pytest"],
     "plist": {
         "CFBundleName": "Concha",
         "CFBundleDisplayName": "Concha",
