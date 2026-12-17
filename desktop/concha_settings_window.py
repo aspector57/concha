@@ -11,6 +11,8 @@ Opened from the menu-bar icon: "Settings...". Three tabs:
 
 import sys
 
+import warnings
+
 import objc
 from AppKit import (
     NSAppearance,
@@ -26,7 +28,9 @@ from AppKit import (
     NSImageView,
     NSMenu,
     NSMenuItem,
+    NSMutableParagraphStyle,
     NSObject,
+    NSParagraphStyleAttributeName,
     NSPopUpButton,
     NSScrollView,
     NSTableColumn,
@@ -41,6 +45,9 @@ from PyObjCTools import AppHelper
 
 import concha_dictate as d
 import concha_settings as cs
+
+
+warnings.filterwarnings("ignore", category=objc.ObjCPointerWarning)  # harmless colour notices
 
 
 # ---- look ---------------------------------------------------------------------------
@@ -72,10 +79,13 @@ def _font(size, bold=False):
     return NSFont.boldSystemFontOfSize_(size) if bold else NSFont.systemFontOfSize_(size)
 
 
-def _styled(text, color, size=13, bold=False):
-    return NSAttributedString.alloc().initWithString_attributes_(
-        text, {NSFontAttributeName: _font(size, bold), NSForegroundColorAttributeName: color}
-    )
+def _styled(text, color, size=13, bold=False, center=False):
+    attributes = {NSFontAttributeName: _font(size, bold), NSForegroundColorAttributeName: color}
+    if center:  # without this, a button's text sits against its right edge
+        style = NSMutableParagraphStyle.alloc().init()
+        style.setAlignment_(2)
+        attributes[NSParagraphStyleAttributeName] = style
+    return NSAttributedString.alloc().initWithString_attributes_(text, attributes)
 
 
 def _label(text, x, y, w, h, size=13, color=TEXT, bold=False, wrap=False):
@@ -95,14 +105,14 @@ def _button(title, x, y, w, h, target, action, primary=False):
     b.setWantsLayer_(True)
     b.layer().setCornerRadius_(8)
     b.layer().setBackgroundColor_((ORANGE if primary else PANEL_HI).CGColor())
-    b.setAttributedTitle_(_styled(title, TEXT, 13, bold=True))
+    b.setAttributedTitle_(_styled(title, TEXT, 13, bold=True, center=True))
     b.setTarget_(target)
     b.setAction_(action)
     return b
 
 
 def _set_button_title(button, title, color=TEXT):
-    button.setAttributedTitle_(_styled(title, color, 13, bold=True))
+    button.setAttributedTitle_(_styled(title, color, 13, bold=True, center=True))
 
 
 def _field(x, y, w, h, placeholder=""):
@@ -243,7 +253,7 @@ class SettingsController(NSObject):
         self.tab_buttons = []
         x = 22
         for i, name in enumerate(TABS):
-            width = 24 + 9 * len(name)
+            width = 34 + 9 * len(name)
             b = NSButton.alloc().initWithFrame_(
                 NSMakeRect(x, HEIGHT - PAGE_TOP + 4, width, 32))
             b.setBordered_(False)
@@ -330,7 +340,7 @@ class SettingsController(NSObject):
             26, h - 96, 548, 40, size=12, color=MUTED, wrap=True))
 
         # the table
-        table_h = 150
+        table_h = 136
         scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(26, h - 104 - table_h, 548, table_h))
         scroll.setHasVerticalScroller_(True)
         scroll.setBorderType_(0)
@@ -358,19 +368,19 @@ class SettingsController(NSObject):
         page.addSubview_(_button("\u2212  Remove", 124, row_y, 100, 30, self, "removeRow:"))
 
         # teach a word
-        panel_h = 128
-        panel = NSView.alloc().initWithFrame_(NSMakeRect(26, 16, 548, panel_h))
+        panel_h = 124
+        panel = NSView.alloc().initWithFrame_(NSMakeRect(26, 12, 548, panel_h))
         panel.setWantsLayer_(True)
         panel.layer().setCornerRadius_(10)
         panel.layer().setBackgroundColor_(PANEL.CGColor())
         panel.layer().setBorderWidth_(1)
         panel.layer().setBorderColor_(LINE.CGColor())
-        panel.addSubview_(_label("Teach Concha a word", 16, 98, 300, 20, bold=True))
-        self.teach_button = _button("\u25CF  Record a word", 16, 56, 150, 32, self,
+        panel.addSubview_(_label("Teach Concha a word", 16, 94, 300, 20, bold=True))
+        self.teach_button = _button("\u25CF  Record a word", 16, 52, 160, 32, self,
                                     "teachClicked:", primary=True)
         panel.addSubview_(self.teach_button)
         self.teach_status = _label(
-            "Say a word, then type how you want it written.", 178, 62, 360, 20,
+            "Say a word, then type how you want it written.", 188, 58, 350, 20,
             size=12, color=MUTED)
         panel.addSubview_(self.teach_status)
         self.heard_field = _field(16, 14, 190, 28, "What Concha heard")
@@ -393,7 +403,7 @@ class SettingsController(NSObject):
             page.setHidden_(i != index)
         for i, b in enumerate(self.tab_buttons):
             b.setAttributedTitle_(
-                _styled(TABS[i], TEXT if i == index else MUTED, 14, bold=(i == index)))
+                _styled(TABS[i], TEXT if i == index else MUTED, 14, bold=(i == index), center=True))
         sel = self.tab_buttons[index].frame()
         self.underline.setFrame_(
             NSMakeRect(sel.origin.x + 8, HEIGHT - PAGE_TOP + 2, sel.size.width - 16, 3))
