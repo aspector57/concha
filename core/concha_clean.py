@@ -49,7 +49,7 @@ def load_whisper(model_name: str):
     from faster_whisper import WhisperModel
 
     try:
-        # The very first time, this downloads the model (about 150 MB for "base").
+        # The very first time, this downloads the model (about 500 MB for "small").
         return WhisperModel(model_name, device="cpu", compute_type="int8")
     except Exception as e:  # download problems are the usual cause
         sys.exit(
@@ -132,8 +132,8 @@ def main() -> None:
     parser.add_argument("audio", type=Path, help="path to a recording (wav, mp3, m4a...)")
     parser.add_argument(
         "--whisper-model",
-        default=os.environ.get("CONCHA_WHISPER_MODEL", "base"),
-        help="tiny, base, small, medium (default: base)",
+        default=os.environ.get("CONCHA_WHISPER_MODEL", "small"),
+        help="tiny, base, small, medium (default: small)",
     )
     parser.add_argument(
         "--cleanup-model",

@@ -48,6 +48,11 @@ faithful to their wording as Opus, faster, and far cheaper. Re-check quality on 
 real recordings before relying on it. The setting lives in `.env` (`CONCHA_CLEANUP_MODEL`),
 which overrides the code default, so change both when the default changes.
 
+Speech-to-text defaults to Whisper `small`: on the owner's recordings it fixed mishearings
+that `base` made (e.g. "when you need" for "we need"), at roughly 1.5-2 seconds more per
+dictation. `tiny` and `base` are faster but less accurate. Names (e.g. "Tomasz") are still
+misspelled; plan a personal word list later. The setting is `CONCHA_WHISPER_MODEL` in `.env`.
+
 ## Secrets and privacy
 - Never commit keys, tokens, `.env`, or voice recordings. `.gitignore` covers them.
 - Keys go in `.env` (copy `.env.example`) or come from `ant auth login`. Never in code,
