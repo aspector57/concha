@@ -59,6 +59,10 @@ if [ -d "$MLX_SRC/lib" ] && [ -d "$MLX_DST" ]; then
   rm -rf "$MLX_DST/lib"
   cp -R "$MLX_SRC/lib" "$MLX_DST/lib"
   rm -rf "$MLX_DST/lib/cmake"
+  # ...and a few small helper files that mlx's core.so imports by name.
+  for f in _reprlib_fix.py extension.py; do
+    [ -f "$MLX_SRC/$f" ] && cp "$MLX_SRC/$f" "$MLX_DST/$f"
+  done
 fi
 
 # 4. sign it for this Mac only
