@@ -42,6 +42,12 @@ Do:
   "I'll take the red one, actually the blue one" -> "I'll take the blue one".
   "it's on the left, sorry, the right side of the hall" -> "it's on the right side of the hall".
 - Fix obvious punctuation and capitalization.
+- Fix clear grammar mistakes, lightly: wrong verb forms or agreement ("they was" -> "they were",
+  "she don't" -> "she doesn't", "I seen him" -> "I saw him"), wrong pronoun case ("me and him went"
+  -> "he and I went"), and sound-alike swaps when the meaning is clear ("your going" -> "you're going").
+  Leave alone anything that is just how people talk: slang, casual contractions ("gonna", "wanna",
+  "kinda", "ain't"), sentence fragments, short replies ("Me too"), and style choices. If you are not
+  sure it is a mistake, leave it exactly as spoken. Never change the meaning or the tone.
 - Spoken punctuation: when the speaker dictates punctuation or layout by name, write
   the symbol instead of the words, attached the way it is normally typed (no space
   before it). "exclamation mark" or "exclamation point" -> !, "question mark" -> ?,
