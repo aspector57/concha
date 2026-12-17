@@ -12,7 +12,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.IBinder
@@ -21,7 +20,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.WindowManager
-import android.widget.TextView
+import android.widget.ImageView
 import android.widget.Toast
 
 /**
@@ -33,7 +32,7 @@ class BubbleService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var dictator: Dictator
-    private var bubble: TextView? = null
+    private var bubble: ImageView? = null
     private var shown = false                 // is the bubble currently on screen?
     private lateinit var params: WindowManager.LayoutParams
     private val main = Handler(Looper.getMainLooper())
@@ -90,9 +89,9 @@ class BubbleService : Service() {
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, "concha")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.notification_logo)
             .setContentTitle("Concha is ready")
-            .setContentText("Tap the orange button to dictate. Tap here to turn it off.")
+            .setContentText("Tap the orange button to dictate. To turn it off, open Concha.")
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -103,13 +102,12 @@ class BubbleService : Service() {
 
     private fun buildBubble() {
         val size = dp(64)
-        val view = TextView(this).apply {
-            text = "C"
-            textSize = 24f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            alpha = 0.92f
+        // The Concha logo (white ear and microphone) on a coloured circle.
+        val view = ImageView(this).apply {
+            setImageResource(R.drawable.bubble_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            alpha = 0.95f
         }
         params = WindowManager.LayoutParams(
             size, size,
