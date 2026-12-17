@@ -202,7 +202,24 @@ def email_hint(app_name: str) -> str:
     )
 
 
-def system_prompt(vocabulary=None, email_app=None) -> str:
+def tighten_hint() -> str:
+    """One extra instruction, used only when the speaker has switched on Tighten up sentences."""
+    return (
+        "\nThe speaker has turned on \"Tighten up sentences\". Make their dictation shorter and"
+        " more direct. Remove repetition, circling back, throat-clearing and padding"
+        " (\"basically\", \"what I'm trying to say is\", \"I just feel like\"), and replace wordy"
+        " phrasing with a shorter equivalent. Keep every fact, name, number, date, time,"
+        " request, question and opinion, and keep how sure they sound (\"I think\", \"maybe\" stay"
+        " when they matter). Keep their voice: first person, casual tone, slang, and the same"
+        " order of ideas. Never add information and never make it more formal. This overrides"
+        " the rule against rewording, but only for shortening. If a sentence is already short"
+        " and clear, leave it exactly as it is. If you are not sure something is padding, keep"
+        " it."
+        "\n"
+    )
+
+
+def system_prompt(vocabulary=None, email_app=None, tighten=False) -> str:
     """The cleanup instructions, plus the user's word list and the email hint when they apply."""
     prompt = CLEANUP_SYSTEM_PROMPT
     if vocabulary:
@@ -216,10 +233,12 @@ def system_prompt(vocabulary=None, email_app=None) -> str:
         )
     if email_app:
         prompt += email_hint(email_app)
+    if tighten:
+        prompt += tighten_hint()
     return prompt
 
 
-def clean(client, raw_text: str, model: str, vocabulary=None, email_app=None) -> str:
+def clean(client, raw_text: str, model: str, vocabulary=None, email_app=None, tighten=False) -> str:
     """Ask Claude to remove fillers and self-corrections.
 
     This is the ONLY function that talks to Claude. To switch AI providers
@@ -231,7 +250,7 @@ def clean(client, raw_text: str, model: str, vocabulary=None, email_app=None) ->
         response = client.beta.messages.create(
             model=model,
             max_tokens=4096,
-            system=system_prompt(vocabulary, email_app),
+            system=system_prompt(vocabulary, email_app, tighten),
             # Cleanup is simple, so ask for light thinking to keep it quick.
             output_config={"effort": "low"},
             # If Claude declines for safety reasons, retry on a backup model.

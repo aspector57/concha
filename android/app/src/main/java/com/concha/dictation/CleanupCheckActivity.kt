@@ -258,6 +258,52 @@ class CleanupCheckActivity : Activity() {
             "I will have the draft ready tomorrow morning. Thanks, Aaron", false)
     )
 
+    /**
+     * "Tighten up sentences" checks (switch ON, new instructions). [mode]: 0 = must come out shorter,
+     * 1 = already tight, must stay word for word, 2 = no length rule. Every [mustKeep] item must survive;
+     * "a|b" means either word is fine.
+     */
+    private data class TightenCase(val label: String, val heard: String, val mustKeep: List<String>, val mode: Int)
+
+    private val tightenCases = listOf(
+        TightenCase("Wordy meeting change",
+            "So basically what I'm trying to say is, I just feel like we should probably move the meeting to Thursday, because Thursday is better for everyone, you know, everyone can make it on Thursday.",
+            listOf("meeting", "Thursday"), 0),
+        TightenCase("Report almost done",
+            "I wanted to let you know that the report is, like, basically done, it's just about done, I just need to add the final numbers from Priya and then it'll be done and I can send it to you by five o'clock.",
+            listOf("report", "Priya", "five|5"), 0),
+        TightenCase("And then, and then",
+            "We went to the store and then we went to the pharmacy and then we went home and then we ate dinner.",
+            listOf("store", "pharmacy", "home", "dinner"), 0),
+        TightenCase("Said it twice",
+            "Dana said that she's going to be late, she said she's running about fifteen minutes behind, so she's going to be about fifteen minutes late.",
+            listOf("Dana", "fifteen|15", "late"), 0),
+        TightenCase("Already short: invoice",
+            "Can you send me the invoice by Friday?",
+            listOf("invoice", "Friday"), 1),
+        TightenCase("Already short: six",
+            "I'll be there at six.",
+            listOf("six|6"), 1),
+        TightenCase("Already short: Saturday",
+            "Sounds good, see you Saturday!",
+            listOf("Saturday"), 1),
+        TightenCase("Hedge must survive",
+            "I think the budget is around ten thousand dollars, but I'm not sure.",
+            listOf("think", "not sure", "budget"), 2)
+    )
+
+    private fun tightenOk(out: String, c: TightenCase): Boolean {
+        if (out.startsWith("ERROR")) return false
+        val keeps = c.mustKeep.all { item -> item.split('|').any { out.contains(it, ignoreCase = true) } }
+        val lengthOk = when (c.mode) {
+            0 -> Scoring.words(out).size < Scoring.words(c.heard).size
+            1 -> Scoring.words(out) == Scoring.words(c.heard)
+            else -> true
+        }
+        return keeps && lengthOk
+    }
+
+    private lateinit var tightenNum: TextView
     private lateinit var status: TextView
     private lateinit var runButton: PrimaryButton
     private lateinit var results: LinearLayout
@@ -288,7 +334,7 @@ class CleanupCheckActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             return number
         }
-        newNum = stat("New"); oldNum = stat("Old"); emailNum = stat("Email")
+        newNum = stat("New"); oldNum = stat("Old"); emailNum = stat("Email"); tightenNum = stat("Tighten")
         column.addView(stats)
 
         runButton = Ui.primaryButton(this, "Run").apply { setOnClickListener { run() } }
@@ -357,7 +403,7 @@ class CleanupCheckActivity : Activity() {
         if (key.isEmpty()) { status.text = "Add your Claude key first (Settings > Claude key)."; return }
         runButton.isEnabled = false; runButton.alpha = 0.6f
         results.removeAllViews()
-        newNum.text = "-"; oldNum.text = "-"; emailNum.text = "-"
+        newNum.text = "-"; oldNum.text = "-"; emailNum.text = "-"; tightenNum.text = "-"
         thread {
             val lines = StringBuilder()
             var oldRight = 0; var newRight = 0
@@ -400,11 +446,30 @@ class CleanupCheckActivity : Activity() {
                     emailNum.text = "$er/$done"
                 }
             }
-            val head = "CLEANUP CHECK\nEmail mode: $emailRight of ${emailCases.size} right\n\nOld instructions: $oldRight of ${cases.size} right\nNew instructions: $newRight of ${cases.size} right\n\n"
+            // ---- Tighten up sentences (switch ON, new instructions) ----
+            var tightenRight = 0
+            lines.append("TIGHTEN UP SENTENCES (switch on)\n")
+            runOnUiThread { results.addView(sectionTitle("Tighten up sentences (switch on)")) }
+            for ((n, c) in tightenCases.withIndex()) {
+                runOnUiThread { status.text = "Working on tighten check ${n + 1} of ${tightenCases.size}..." }
+                val out = try { Cleaner.clean(key, c.heard, emptyList(), Cleaner.PROMPT, null, true) } catch (e: Exception) { "ERROR: ${e.message}" }
+                val good = tightenOk(out, c)
+                if (good) tightenRight++
+                val rule = when (c.mode) { 0 -> "must get shorter"; 1 -> "must stay as is"; else -> "facts and hedge must stay" }
+                val wordsBefore = Scoring.words(c.heard).size; val wordsAfter = Scoring.words(out).size
+                lines.append("T${n + 1}. ${c.label}  [$rule]\n   ${if (good) "✓" else "✗"}  ($wordsBefore words -> $wordsAfter)\n   heard: ${c.heard}\n   gave:  $out\n\n")
+                val tr = tightenRight; val done = n + 1
+                runOnUiThread {
+                    results.addView(resultRow("T${n + 1}", c.label, good, "$wordsBefore -> $wordsAfter words",
+                        "Heard  ${c.heard}\nGave   $out\n($rule)"))
+                    tightenNum.text = "$tr/$done"
+                }
+            }
+            val head = "CLEANUP CHECK\nEmail mode: $emailRight of ${emailCases.size} right\nTighten up sentences: $tightenRight of ${tightenCases.size} right\n\nOld instructions: $oldRight of ${cases.size} right\nNew instructions: $newRight of ${cases.size} right\n\n"
             report = head + lines
             runOnUiThread {
                 status.text = "Done. Tap Copy results to paste the report into the chat."
-                for ((tv, right, total) in listOf(Triple(newNum, newRight, cases.size), Triple(oldNum, oldRight, cases.size), Triple(emailNum, emailRight, emailCases.size)))
+                for ((tv, right, total) in listOf(Triple(newNum, newRight, cases.size), Triple(oldNum, oldRight, cases.size), Triple(emailNum, emailRight, emailCases.size), Triple(tightenNum, tightenRight, tightenCases.size)))
                     tv.setTextColor(if (right == total) Color.parseColor("#34C759") else Color.WHITE)
                 runButton.isEnabled = true; runButton.alpha = 1f
             }

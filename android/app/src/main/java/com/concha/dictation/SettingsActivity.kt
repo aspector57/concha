@@ -54,6 +54,7 @@ class SettingsActivity : Activity() {
     private var chosenMic = "standard"
     private lateinit var emailSwitch: Switch
     private lateinit var logSwitch: Switch
+    private lateinit var tightenSwitch: Switch
 
     // My words (chips) and Corrections (rows)
     private val words = ArrayList<String>()
@@ -191,6 +192,11 @@ class SettingsActivity : Activity() {
         emailSwitch = Ui.switch(this, Settings.emailMode(this))
         column.addView(switchCard("Email mode", emailSwitch,
             "Lays out your words as an email in Gmail, Outlook and other email apps. Only the app's name is sent, never your screen. It never adds words you didn't say."))
+
+        // --- Tighten up sentences ---
+        tightenSwitch = Ui.switch(this, Settings.tighten(this))
+        column.addView(switchCard("Tighten up sentences", tightenSwitch,
+            "Shortens wordy, repeating sentences so they get to the point. It keeps every fact, name, number and request. Off by default. The Dictation log shows what you said next to what was typed."))
 
         // --- Dictation log ---
         logSwitch = Ui.switch(this, Settings.logOn(this))
@@ -492,6 +498,7 @@ class SettingsActivity : Activity() {
         Settings.setMicSource(this, chosenMic)
         Settings.setEmailMode(this, emailSwitch.isChecked)
         Settings.setLogOn(this, logSwitch.isChecked)
+        Settings.setTighten(this, tightenSwitch.isChecked)
         Settings.setLanguage(this, Settings.LANGUAGES[languageSpinner.selectedItemPosition].second)
         Settings.setWordsText(this, words.joinToString("\n"))
         Settings.setCorrectionsText(this, correctionsAsText())

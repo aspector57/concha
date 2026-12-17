@@ -107,8 +107,21 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
         " greeting, a sign-off, a subject line, or any other words they did not dictate." +
         " If they dictated no greeting or sign-off, add none.\n"
 
-    private fun systemPrompt(base: String, vocabulary: List<String>, emailApp: String?): String {
-        val withEmail = if (emailApp != null) base + emailHint(emailApp) else base
+    private fun tightenHint() =
+        "\nThe speaker has turned on \"Tighten up sentences\". Make their dictation shorter" +
+        " and more direct. Remove repetition, circling back, throat-clearing and padding" +
+        " (\"basically\", \"what I'm trying to say is\", \"I just feel like\"), and replace" +
+        " wordy phrasing with a shorter equivalent. Keep every fact, name, number, date," +
+        " time, request, question and opinion, and keep how sure they sound (\"I think\"," +
+        " \"maybe\" stay when they matter). Keep their voice: first person, casual tone," +
+        " slang, and the same order of ideas. Never add information and never make it more" +
+        " formal. This overrides the rule against rewording, but only for shortening. If a" +
+        " sentence is already short and clear, leave it exactly as it is. If you are not" +
+        " sure something is padding, keep it." +
+        "\n"
+
+    private fun systemPrompt(base: String, vocabulary: List<String>, emailApp: String?, tighten: Boolean): String {
+        val withEmail = (if (emailApp != null) base + emailHint(emailApp) else base) + (if (tighten) tightenHint() else "")
         if (vocabulary.isEmpty()) return withEmail
         return withEmail +
             "\n\nThe speaker's personal word list (names and terms, spelled the way they want):\n" +
@@ -118,11 +131,11 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
             " speaker did not say."
     }
 
-    fun clean(apiKey: String, rawText: String, vocabulary: List<String> = emptyList(), prompt: String = PROMPT, emailApp: String? = null): String {
+    fun clean(apiKey: String, rawText: String, vocabulary: List<String> = emptyList(), prompt: String = PROMPT, emailApp: String? = null, tighten: Boolean = false): String {
         val body = JSONObject()
             .put("model", MODEL)
             .put("max_tokens", 4096)
-            .put("system", systemPrompt(prompt, vocabulary, emailApp))
+            .put("system", systemPrompt(prompt, vocabulary, emailApp, tighten))
             .put(
                 "messages", JSONArray().put(
                     JSONObject()

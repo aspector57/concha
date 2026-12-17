@@ -163,7 +163,7 @@ class Dictator(context: Context) {
                 "Not cleaned up: open Concha and tap \"Claude key\" to add your key.",
                 false, seconds, took(), model.name, raw, loudest, samples, emailApp)
         return try {
-            val cleaned = Cleaner.clean(key, raw, Settings.vocabulary(context), emailApp = emailApp)
+            val cleaned = Cleaner.clean(key, raw, Settings.vocabulary(context), emailApp = emailApp, tighten = Settings.tighten(context))
             Outcome(Settings.applyCorrections(cleaned, corrections), "", true, seconds, took(), model.name, raw, loudest, samples, emailApp)
         } catch (e: Exception) {
             Outcome(Settings.applyCorrections(raw, corrections),

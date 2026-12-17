@@ -31,6 +31,10 @@ object Settings {
     fun emailMode(c: Context): Boolean = prefs(c).getBoolean("email_mode", true)
     fun setEmailMode(c: Context, on: Boolean) = prefs(c).edit().putBoolean("email_mode", on).apply()
 
+    /** "Tighten up sentences": Claude shortens wordy dictation. OFF until the owner turns it on. */
+    fun tighten(c: Context): Boolean = prefs(c).getBoolean("tighten", false)
+    fun setTighten(c: Context, on: Boolean) = prefs(c).edit().putBoolean("tighten", on).apply()
+
     /** The dictation log is OFF until the owner turns it on. */
     fun logOn(c: Context): Boolean = prefs(c).getBoolean("dictation_log", false)
     fun setLogOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("dictation_log", on).apply()
