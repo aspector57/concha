@@ -4,7 +4,7 @@
 How to use:
     .venv/bin/python desktop/concha_dictate.py
 
-Hold the hotkey (Right Option by default) while you talk. When you let go, Concha
+Hold the hotkey (the Fn / Globe key by default) while you talk. When you let go, Concha
 turns your speech into text, cleans it up, copies it to the clipboard, and prints it.
 Paste it anywhere with Cmd+V. Press Ctrl+C in this window to quit.
 
@@ -79,14 +79,66 @@ class Recorder:
         return np.concatenate(self._chunks)[:, 0]
 
 
+def watch_fn_key(on_down, on_up) -> None:
+    """Watch the Fn / Globe key. Runs until Ctrl+C.
+
+    On a Mac the Fn key is not a normal key: it only shows up as a "modifier flag"
+    on keyboard events, so ordinary key listeners cannot see it. We ask macOS for
+    those flag changes directly. (Needs the Input Monitoring permission.)
+    """
+    import Quartz
+
+    fn_is_down = {"value": False}
+
+    def callback(proxy, event_type, event, refcon):
+        if event_type in (
+            Quartz.kCGEventTapDisabledByTimeout,
+            Quartz.kCGEventTapDisabledByUserInput,
+        ):
+            Quartz.CGEventTapEnable(tap, True)  # macOS switched us off; switch back on
+            return event
+        pressed = bool(Quartz.CGEventGetFlags(event) & Quartz.kCGEventFlagMaskSecondaryFn)
+        if pressed and not fn_is_down["value"]:
+            fn_is_down["value"] = True
+            on_down()
+        elif not pressed and fn_is_down["value"]:
+            fn_is_down["value"] = False
+            on_up()
+        return event
+
+    tap = Quartz.CGEventTapCreate(
+        Quartz.kCGSessionEventTap,
+        Quartz.kCGHeadInsertEventTap,
+        Quartz.kCGEventTapOptionListenOnly,  # we only watch; we never block or change keys
+        Quartz.CGEventMaskBit(Quartz.kCGEventFlagsChanged),
+        callback,
+        None,
+    )
+    if tap is None:
+        sys.exit(
+            "macOS would not let me watch the keyboard.\n"
+            "Fix: System Settings > Privacy & Security > Input Monitoring, turn on "
+            "Terminal, then quit Terminal completely and run this again.\n"
+            "Or use another key for now: --hotkey alt_r"
+        )
+    source = Quartz.CFMachPortCreateRunLoopSource(None, tap, 0)
+    Quartz.CFRunLoopAddSource(
+        Quartz.CFRunLoopGetCurrent(), source, Quartz.kCFRunLoopCommonModes
+    )
+    Quartz.CGEventTapEnable(tap, True)
+    # Run in short slices so Ctrl+C is noticed quickly.
+    while True:
+        Quartz.CFRunLoopRunInMode(Quartz.kCFRunLoopDefaultMode, 0.5, False)
+
+
 def main() -> None:
     load_dotenv(ROOT / ".env")
 
     parser = argparse.ArgumentParser(description="Hold a key, talk, get clean text.")
     parser.add_argument(
         "--hotkey",
-        default=os.environ.get("CONCHA_HOTKEY", "alt_r"),
-        help="key to hold while talking (default: alt_r = Right Option)",
+        default=os.environ.get("CONCHA_HOTKEY", "fn"),
+        help="key to hold while talking: fn (default), or alt_r, alt_l, ctrl_r, cmd_r, f13...",
     )
     parser.add_argument(
         "--whisper-model",
@@ -103,12 +155,17 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # Imported here so --help works even if the keyboard library has problems.
-    from pynput import keyboard
+    use_fn = args.hotkey == "fn"
+    if not use_fn:
+        # Imported here so --help works even if the keyboard library has problems.
+        from pynput import keyboard
 
-    hotkey = getattr(keyboard.Key, args.hotkey, None)
-    if hotkey is None:
-        sys.exit(f"I don't know a key called '{args.hotkey}'. Try alt_r, alt_l, ctrl_r, cmd_r, f13...")
+        hotkey = getattr(keyboard.Key, args.hotkey, None)
+        if hotkey is None:
+            sys.exit(
+                f"I don't know a key called '{args.hotkey}'. "
+                "Try fn, alt_r, alt_l, ctrl_r, cmd_r, f13..."
+            )
 
     # Load everything once, up front, so each dictation is fast.
     print("Loading the speech model (a few seconds)...")
@@ -117,7 +174,13 @@ def main() -> None:
     client = core.make_client()
     recorder = Recorder()
     print(f"Ready. Speech engine: {backend} / {args.whisper_model}. Cleanup: {args.cleanup_model}")
-    print(f"Hold [{args.hotkey}] and talk. Release to get your text. Ctrl+C to quit.\n")
+    print(f"Hold [{args.hotkey}] and talk. Release to get your text. Ctrl+C to quit.")
+    if use_fn:
+        print(
+            "Tip: set System Settings > Keyboard > 'Press \U0001F310 key to' > Do Nothing, "
+            "so tapping Fn doesn't open the emoji picker or Apple dictation."
+        )
+    print()
 
     state = {"recording": False, "busy": False}
 
@@ -152,8 +215,8 @@ def main() -> None:
         finally:
             state["busy"] = False
 
-    def on_press(key) -> None:
-        if key == hotkey and not state["recording"] and not state["busy"]:
+    def key_down() -> None:
+        if not state["recording"] and not state["busy"]:
             state["recording"] = True
             try:
                 recorder.start()
@@ -163,19 +226,25 @@ def main() -> None:
                 return
             play("Tink")
 
-    def on_release(key) -> None:
-        if key == hotkey and state["recording"]:
+    def key_up() -> None:
+        if state["recording"]:
             state["recording"] = False
             audio = recorder.stop()
             state["busy"] = True
             play("Pop")
             threading.Thread(target=process, args=(audio,), daemon=True).start()
 
-    with keyboard.Listener(on_press=on_press, on_release=on_release) as listener:
-        try:
-            listener.join()
-        except KeyboardInterrupt:
-            print("\nBye!")
+    try:
+        if use_fn:
+            watch_fn_key(key_down, key_up)
+        else:
+            with keyboard.Listener(
+                on_press=lambda k: key_down() if k == hotkey else None,
+                on_release=lambda k: key_up() if k == hotkey else None,
+            ) as listener:
+                listener.join()
+    except KeyboardInterrupt:
+        print("\nBye!")
 
 
 if __name__ == "__main__":
