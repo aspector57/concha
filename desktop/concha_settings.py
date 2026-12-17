@@ -9,6 +9,7 @@ Settings are saved as plain text in ~/Library/Application Support/Concha/setting
 
 import json
 import plistlib
+import re
 from pathlib import Path
 
 # What the language menu offers: (name shown, code Whisper understands).
@@ -26,7 +27,7 @@ LANGUAGES = [
     ("Auto-detect (a bit slower)", "auto"),
 ]
 
-DEFAULTS = {"language": "en", "words": []}
+DEFAULTS = {"language": "en", "words": [], "corrections": []}
 
 MAX_WORDS = 200  # more than this would crowd the prompts we send
 MAX_WORD_LENGTH = 60
@@ -47,9 +48,52 @@ def parse_words(text: str) -> list:
     return words[:MAX_WORDS]
 
 
+def parse_corrections(rows) -> list:
+    """Clean up the corrections table: a list of {"heard": ..., "write": ...}.
+
+    `rows` can be dicts like that, or [heard, write] pairs (what the window's table holds).
+    Rows with an empty side, or where both sides are the same, are dropped.
+    """
+    fixes, seen = [], set()
+    for row in rows or []:
+        try:
+            heard, write = (row["heard"], row["write"]) if isinstance(row, dict) else row
+        except (TypeError, ValueError, KeyError):
+            continue
+        heard = " ".join(str(heard).split())[:MAX_WORD_LENGTH]
+        write = " ".join(str(write).split())[:MAX_WORD_LENGTH]
+        if heard and write and heard != write and heard.lower() not in seen:
+            seen.add(heard.lower())
+            fixes.append({"heard": heard, "write": write})
+    return fixes[:MAX_WORDS]
+
+
+def all_spellings(settings: dict) -> list:
+    """Every spelling the user cares about: the word list plus the "write it as" side of
+    their corrections. These go to Whisper (as a hint) and to the cleanup step."""
+    spellings = list(settings.get("words", []))
+    spellings += [fix["write"] for fix in settings.get("corrections", [])]
+    seen, unique = set(), []
+    for word in spellings:
+        if word.lower() not in seen:
+            seen.add(word.lower())
+            unique.append(word)
+    return unique
+
+
+def apply_corrections(text: str, corrections) -> str:
+    """Swap each "heard" spelling for the one the user wants. Whole words only (so "Zack"
+    never changes inside "Zackary"), ignoring capital letters. Done in plain code, not by
+    the AI, so it works the same way every time."""
+    for fix in sorted(corrections or [], key=lambda f: -len(f["heard"])):
+        pattern = r"(?<!\w)" + re.escape(fix["heard"]) + r"(?!\w)"
+        text = re.sub(pattern, lambda _m, w=fix["write"]: w, text, flags=re.IGNORECASE)
+    return text
+
+
 def load_settings(path: Path) -> dict:
     """Read the settings file; anything missing or unreadable falls back to defaults."""
-    settings = dict(DEFAULTS)
+    settings = {k: (list(v) if isinstance(v, list) else v) for k, v in DEFAULTS.items()}
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -59,6 +103,7 @@ def load_settings(path: Path) -> dict:
             settings["language"] = data["language"]
         if isinstance(data.get("words"), list):
             settings["words"] = parse_words("\n".join(str(w) for w in data["words"]))
+        settings["corrections"] = parse_corrections(data.get("corrections"))
     return settings
 
 

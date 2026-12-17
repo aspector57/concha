@@ -38,6 +38,7 @@ def env_file() -> Path:
     return SUPPORT_DIR / ".env" if FROZEN else ROOT / ".env"
 sys.path.insert(0, str(ROOT / "core"))  # reuse the speech + cleanup code
 import concha_clean as core  # noqa: E402
+import concha_settings as cs  # noqa: E402
 
 SAMPLE_RATE = 16000  # Whisper wants 16,000 samples per second, mono
 MIN_SECONDS = 0.4  # ignore accidental taps shorter than this
@@ -296,6 +297,8 @@ class Dictation:
         self.backend = None
         self.language = None  # set by apply_settings()
         self.vocabulary = []
+        self.corrections = []
+        self.teaching = False
 
     def load(self) -> None:
         """Load the speech model and connect to Claude. Slow, so done once."""
@@ -310,10 +313,9 @@ class Dictation:
 
     def apply_settings(self, settings: dict) -> None:
         """Use the user's settings (word list, language). Safe to call any time."""
-        import concha_settings as cs
-
         self.language = cs.whisper_language(settings)
-        self.vocabulary = list(settings.get("words", []))
+        self.vocabulary = cs.all_spellings(settings)
+        self.corrections = list(settings.get("corrections", []))
         self.hint = cs.whisper_hint(self.vocabulary)
         if self.ready:
             self._push_speech_settings()
@@ -322,6 +324,42 @@ class Dictation:
         if hasattr(self, "transcribe"):
             self.transcribe.language = self.language
             self.transcribe.hint = getattr(self, "hint", None)
+
+    # -- "teach Concha a word": record one word from the settings window ----------
+    def teach_start(self):
+        """Start listening. Returns None if it started, or a message saying why not."""
+        if not self.ready:
+            return "Concha is still loading the speech model. Try again in a moment."
+        if self.recording or self.busy:
+            return "Concha is busy right now. Try again in a moment."
+        try:
+            self.recorder.start()
+        except Exception as e:
+            return f"Could not start the microphone: {e}"
+        self.busy = True  # so the Fn key is ignored while teaching
+        play("Tink")
+        return None
+
+    def teach_stop(self, callback) -> None:
+        """Stop listening and work out what was said. `callback(text)` is called from a
+        background thread with the text ("" if nothing was heard)."""
+        audio = self.recorder.stop()
+        play("Pop")
+
+        def work():
+            text = ""
+            try:
+                if has_speech(audio):
+                    heard = self.transcribe(audio)
+                    if heard and not looks_invented(heard, self.vocabulary, audio):
+                        text = heard.strip(" .,!?;:\"'")
+            except Exception as e:
+                self.log(f"Something went wrong while teaching a word: {e}")
+            finally:
+                self.busy = False
+            callback(text)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def key_down(self) -> None:
         if not self.ready or self.recording or self.busy:
@@ -365,6 +403,7 @@ class Dictation:
             mid = time.perf_counter()
             cleaned = core.clean(self.client, raw, self.cleanup_model, self.vocabulary)
             t_clean = time.perf_counter() - mid
+            cleaned = cs.apply_corrections(cleaned, self.corrections)
             self.last_text = cleaned
             if self.autotype:
                 type_text(cleaned)

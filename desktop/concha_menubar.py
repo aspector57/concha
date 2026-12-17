@@ -153,7 +153,9 @@ class ConchaApp(rumps.App):
             from Foundation import NSBundle
 
             app_path = str(NSBundle.mainBundle().bundlePath())
-        settings_window.show_settings(SETTINGS_FILE, app_path, self.engine.apply_settings)
+        settings_window.show_settings(
+            SETTINGS_FILE, app_path, self.engine.apply_settings, teacher=self.engine
+        )
 
     def copy_last(self, _sender) -> None:
         if self.engine.last_text:
