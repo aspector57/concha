@@ -219,7 +219,9 @@ def ensure_edit_menu() -> None:
 class SettingsController(NSObject):
     """Builds the window and reacts to its buttons."""
 
-    def initWithPath_appPath_onSaved_teacher_(self, settings_path, app_path, on_saved, teacher):
+    def initWithPath_appPath_onSaved_teacher_draft_(
+        self, settings_path, app_path, on_saved, teacher, draft
+    ):
         self = objc.super(SettingsController, self).init()
         if self is None:
             return None
@@ -228,8 +230,17 @@ class SettingsController(NSObject):
         self.on_saved = on_saved
         self.teacher = teacher  # the engine, for "teach a word" (None when run alone)
         self.settings = cs.load_settings(settings_path)
+        # `draft` is what was on screen when the look was switched (nothing is saved yet).
+        self.draft = draft or {}
+        if draft:
+            self.settings["language"] = draft["language"]
+            self.settings["appearance"] = draft["appearance"]
         set_theme(self.settings["appearance"])
-        self.rows = [[f["heard"], f["write"]] for f in self.settings["corrections"]]
+        self.rows = (
+            [list(r) for r in draft["rows"]] if draft
+            else [[f["heard"], f["write"]] for f in self.settings["corrections"]]
+        )
+        self.tab_index = 0
         self.teach_state = "idle"  # idle -> recording -> working -> idle
         self._build()
         return self
@@ -259,7 +270,7 @@ class SettingsController(NSObject):
         for page in self.pages:
             root.addSubview_(page)
         self._build_footer(root)
-        self._select_tab(0)
+        self._select_tab(self.draft.get("tab", 0))
 
     def _build_header(self, root) -> None:
         tile = NSView.alloc().initWithFrame_(NSMakeRect(26, HEIGHT - 86, 52, 52))
@@ -342,6 +353,8 @@ class SettingsController(NSObject):
             look.addItemWithTitle_(name)
             if value == self.settings["appearance"]:
                 look.selectItemWithTitle_(name)
+        look.setTarget_(self)
+        look.setAction_("lookChanged:")  # switch the look right away
         page.addSubview_(look)
         self.look_popup = look
 
@@ -369,7 +382,9 @@ class SettingsController(NSObject):
             "Names and terms you want spelled your way, one per line (like Tomasz or a street "
             "name). Concha uses them to hear and spell these correctly.",
             26, h - 96, 548, 40, size=12, color=MUTED, wrap=True))
-        scroll, text = _text_area(26, 24, 548, h - 120, "\n".join(self.settings["words"]))
+        scroll, text = _text_area(
+            26, 24, 548, h - 120,
+            self.draft.get("words_text", "\n".join(self.settings["words"])))
         page.addSubview_(scroll)
         self.words_text = text
         return page
@@ -443,6 +458,7 @@ class SettingsController(NSObject):
 
     # -- tabs --------------------------------------------------------------------
     def _select_tab(self, index: int) -> None:
+        self.tab_index = index
         for i, page in enumerate(self.pages):
             page.setHidden_(i != index)
         for i, b in enumerate(self.tab_buttons):
@@ -531,6 +547,31 @@ class SettingsController(NSObject):
             self.write_field.setStringValue_("")
             self._enable_teach_row(False)
 
+    # -- changing the look (takes effect at once; only Save makes it permanent) --------
+    @objc.IBAction
+    def lookChanged_(self, _sender):
+        self.window.makeFirstResponder_(None)  # finish any cell being edited
+        draft = {
+            "language": cs.LANGUAGES[self.popup.indexOfSelectedItem()][1],
+            "words_text": str(self.words_text.string()),
+            "rows": [list(r) for r in self.rows],
+            "appearance": cs.APPEARANCES[self.look_popup.indexOfSelectedItem()][1],
+            "tab": self.tab_index,
+        }
+        AppHelper.callAfter(self._rebuild_with, draft)
+
+    def _rebuild_with(self, draft) -> None:
+        """Open a fresh window in the new look, in the same place with the same contents."""
+        global _open_controller
+        new = SettingsController.alloc().initWithPath_appPath_onSaved_teacher_draft_(
+            self.settings_path, self.app_path, self.on_saved, self.teacher, draft
+        )
+        new.window.setFrameOrigin_(self.window.frame().origin)
+        _open_controller = new
+        old = self.window
+        new.window.makeKeyAndOrderFront_(None)
+        old.close()
+
     # -- save / cancel / close -------------------------------------------------------
     @objc.IBAction
     def saveClicked_(self, _sender):
@@ -541,7 +582,7 @@ class SettingsController(NSObject):
             "corrections": cs.parse_corrections(self.rows),
             "appearance": cs.APPEARANCES[self.look_popup.indexOfSelectedItem()][1],
         }
-        look_changed = settings["appearance"] != self.settings["appearance"]
+
         try:
             cs.save_settings(self.settings_path, settings)
             if self.app_path:
@@ -550,9 +591,6 @@ class SettingsController(NSObject):
             print(f"Could not save settings: {e}", flush=True)
         self.on_saved(settings)
         self.window.close()
-        if look_changed:  # show the window again in the new look
-            AppHelper.callAfter(
-                show_settings, self.settings_path, self.app_path, self.on_saved, self.teacher)
 
     @objc.IBAction
     def cancelClicked_(self, _sender):
@@ -572,8 +610,8 @@ def show_settings(settings_path, app_path, on_saved, teacher=None) -> None:
     if _open_controller is not None and _open_controller.window.isVisible():
         controller = _open_controller
     else:
-        controller = SettingsController.alloc().initWithPath_appPath_onSaved_teacher_(
-            settings_path, app_path, on_saved, teacher
+        controller = SettingsController.alloc().initWithPath_appPath_onSaved_teacher_draft_(
+            settings_path, app_path, on_saved, teacher, None
         )
         _open_controller = controller
     NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
