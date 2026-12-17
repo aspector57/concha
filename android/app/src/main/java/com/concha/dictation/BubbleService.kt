@@ -26,7 +26,7 @@ import android.widget.Toast
 /**
  * The floating Concha button. It sits over every app. Tap it, talk, tap again,
  * and the cleaned text is pasted into the box you were typing in.
- * Orange = ready, red = listening, grey = working on it.
+ * Faint = ready, green = listening, orange = working on it.
  */
 class BubbleService : Service() {
 
@@ -91,7 +91,7 @@ class BubbleService : Service() {
         val notification = Notification.Builder(this, "concha")
             .setSmallIcon(R.drawable.notification_logo)
             .setContentTitle("Concha is ready")
-            .setContentText("Tap the orange button to dictate. To turn it off, open Concha.")
+            .setContentText("Tap the faint Concha logo to dictate. To turn it off, open Concha.")
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -107,7 +107,6 @@ class BubbleService : Service() {
             setImageResource(R.drawable.bubble_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(dp(13), dp(13), dp(13), dp(13))
-            alpha = 0.95f
         }
         params = WindowManager.LayoutParams(
             size, size,
@@ -121,7 +120,7 @@ class BubbleService : Service() {
             y = resources.displayMetrics.heightPixels / 3
         }
         bubble = view
-        look(Color.parseColor("#E8571A"))
+        setMode(Mode.IDLE)
 
         // Drag to move it; a short tap (no movement) starts or stops dictation.
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragged = false
@@ -146,22 +145,33 @@ class BubbleService : Service() {
         }
     }
 
-    private fun look(color: Int) {
-        bubble?.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+    private enum class Mode { IDLE, LISTENING, WORKING }
+
+    /** Faint and see-through when idle; green while listening; orange while working. */
+    private fun setMode(mode: Mode) {
+        val (color, alpha) = when (mode) {
+            Mode.IDLE -> Color.parseColor("#3A3A42") to 0.40f
+            Mode.LISTENING -> Color.parseColor("#2E9E4F") to 1.0f
+            Mode.WORKING -> Color.parseColor("#E8571A") to 1.0f
+        }
+        bubble?.apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+            this.alpha = alpha
+        }
     }
 
     private fun onTap() {
         if (dictator.isRecording) {
-            look(Color.parseColor("#6B6B73"))                       // grey: working
+            setMode(Mode.WORKING)                       // orange: working
             dictator.stop { outcome -> main.post { finish(outcome) } }
         } else {
             val problem = dictator.start()
-            if (problem != null) toast(problem) else look(Color.parseColor("#D32F2F"))   // red: listening
+            if (problem != null) toast(problem) else setMode(Mode.LISTENING)   // green: listening
         }
     }
 
     private fun finish(outcome: Outcome) {
-        look(Color.parseColor("#E8571A"))
+        setMode(Mode.IDLE)
         refreshVisibility()
         val text = outcome.text
         if (text == null) { toast(outcome.note); return }

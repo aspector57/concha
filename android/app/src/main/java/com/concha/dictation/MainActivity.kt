@@ -142,7 +142,7 @@ class MainActivity : Activity() {
             return
         }
         startForegroundService(Intent(this, BubbleService::class.java))
-        status.text = "The orange button is on. Open any app, tap a text box, then tap the button."
+        status.text = "The floating logo is on. Open any app, tap a text box, then tap the faint logo."
         bubbleButton.postDelayed({ refreshControls() }, 300)
     }
 
