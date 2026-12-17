@@ -156,7 +156,7 @@ class MainActivity : Activity() {
             val text = try {
                 model.transcribe(all.toFloatArray())
             } catch (e: Exception) {
-                "Problem: ${e.message}"
+                "Problem: ${e.message}\n(${model.describeFiles()})"
             }
             val took = (System.currentTimeMillis() - started) / 1000.0
             busy = false

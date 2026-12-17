@@ -29,6 +29,11 @@ class SpeechModel(private val context: Context) {
 
     fun isDownloaded() = encoder.exists() && decoder.exists() && tokens.exists()
 
+    /** For error messages: the size of each model file in MB, to spot a broken download. */
+    fun describeFiles() = listOf(encoder, decoder, tokens).joinToString(", ") {
+        "${it.name} ${it.length() / 1_000_000} MB"
+    }
+
     /** Downloads and unpacks the model. progress(0..100) is called as it goes. */
     fun download(progress: (Int) -> Unit) {
         folder.mkdirs()
@@ -79,6 +84,7 @@ class SpeechModel(private val context: Context) {
                         task = "transcribe",
                     ),
                     tokens = tokens.absolutePath,
+                    modelType = "whisper",
                     numThreads = 4,
                     provider = "cpu",
                 ),
