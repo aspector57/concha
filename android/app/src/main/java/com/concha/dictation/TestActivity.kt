@@ -12,6 +12,8 @@ import android.media.AudioTrack
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -66,11 +68,12 @@ class TestActivity : Activity() {
             "Yeah, so basically what I'm trying to say is we need to move faster on this.", 2)
     )
 
-    private val orange = Color.parseColor("#E8571A")
-    private val muted = Color.parseColor("#9A9AA3")
+    private val orange = Ui.orange
+    private val d = { v: Int -> Ui.dp(this, v) }
     private val dictator by lazy { Dictator(this) }
     private val results = arrayOfNulls<Outcome>(prompts.size)
-    private val resultViews = ArrayList<TextView>()
+    private val chipRows = ArrayList<LinearLayout>()
+    private val detailViews = ArrayList<TextView>()
     private val buttons = ArrayList<Button>()
     private val playButtons = ArrayList<Button>()
     private var track: AudioTrack? = null
@@ -79,61 +82,87 @@ class TestActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Ui.bg
+        window.navigationBarColor = Ui.bg
         val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0A0A0B"))
-            setPadding(48, 72, 48, 72)
+            orientation = LinearLayout.VERTICAL; setPadding(d(20), d(4), d(20), d(20))
         }
-        column.addView(text("Accuracy test", 28f, Color.WHITE, bold = true))
-        column.addView(text("Model: ${Settings.model(this)}, microphone: ${Settings.micSource(this)}.  Tap Record, read the sentence exactly as written " +
-            "(say the ums too), then tap Stop. Do as many as you like, then tap Copy results and paste it to Claude. " +
-            "Change the model in Settings to test another one.", 14f, muted))
-        summary = text("", 15f, Color.WHITE, bold = true).apply { setPadding(0, 24, 0, 8) }
+        column.addView(Ui.body(this, "Read each sentence out loud, then stop. Concha scores it.", 15f))
+        column.addView(Ui.body(this, "Model: ${Settings.model(this)}, microphone: ${Settings.micSource(this)}. Say the ums too. " +
+            "Change the model in Settings to test another one.", 13f).apply { setPadding(0, d(6), 0, 0) })
+        summary = Ui.body(this, "", 14f, Color.WHITE).apply {
+            setTypeface(null, Typeface.BOLD); setPadding(0, d(14), 0, 0); visibility = View.GONE
+        }
         column.addView(summary)
 
         prompts.forEachIndexed { i, p ->
             if (i == 0 || p.part != prompts[i - 1].part)
-                column.addView(text("Part ${p.part}: ${partNames[p.part]}", 22f, Color.WHITE, bold = true).apply { setPadding(0, 72, 0, 0) })
-            column.addView(text("${i + 1}. ${p.title}", 17f, orange, bold = true).apply { setPadding(0, 48, 0, 8) })
-            column.addView(text("“${p.spoken}”", 17f, Color.WHITE))
-            val b = Button(this).apply {
-                this.text = "Record"; setTextColor(Color.WHITE); setBackgroundColor(orange)
-                setOnClickListener { onRecord(i) }
+                column.addView(Ui.title(this, "Part ${p.part}: ${partNames[p.part]}", 20f).apply { setPadding(0, d(24), 0, d(10)) })
+            val card = Ui.card(this)
+            card.addView(Ui.body(this, "${i + 1}. ${p.title}", 13f, orange).apply { setTypeface(null, Typeface.BOLD) })
+            card.addView(Ui.body(this, p.spoken, 19f, Color.WHITE).apply { setPadding(0, d(8), 0, 0); setTypeface(null, Typeface.BOLD) })
+            val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, d(12), 0, 0) }
+            chipRows.add(chips); card.addView(chips)
+            val detail = Ui.body(this, "", 13f, Color.parseColor("#B5B5BE")).apply { setPadding(0, d(10), 0, 0); visibility = View.GONE }
+            detailViews.add(detail); card.addView(detail)
+
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, d(14), 0, 0) }
+            val rec = Button(this).apply {
+                text = "Record"; textSize = 16f; isAllCaps = false; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
+                background = Ui.shape(this@TestActivity, orange, 22); stateListAnimator = null
+                minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
+                setPadding(d(22), d(11), d(22), d(11)); setOnClickListener { onRecord(i) }
             }
-            buttons.add(b)
-            column.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12 })
-            val play = Button(this).apply {
-                this.text = "▶ Play back what it heard"; setTextColor(Color.WHITE)
-                setBackgroundColor(Color.parseColor("#2E2E34")); visibility = android.view.View.GONE
-                setOnClickListener { results[i]?.audio?.let { play(it) } }
+            buttons.add(rec); row.addView(rec)
+            val play = Ui.outlineButton(this, "▶  Play back", 15f).apply {
+                visibility = View.GONE; setOnClickListener { results[i]?.audio?.let { play(it) } }
             }
             playButtons.add(play)
-            column.addView(play, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
-            val r = text("", 14f, Color.parseColor("#CFCFD6"))
-            resultViews.add(r)
-            column.addView(r)
+            row.addView(play, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = d(10) })
+            card.addView(row)
+            column.addView(card)
         }
-        column.addView(Button(this).apply {
-            text = "Copy results"; textSize = 17f; setTextColor(Color.WHITE); setBackgroundColor(orange)
-            setOnClickListener { copyReport() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 64 })
-        column.addView(Button(this).apply {
-            text = "Back"; setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#2E2E34"))
-            setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16 })
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.parseColor("#0A0A0B")); addView(column) })
+
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.bg) }
+        page.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(d(20), d(24), d(20), d(12))
+            addView(Ui.icon(this@TestActivity, R.drawable.ic_back, Color.WHITE, 26).apply {
+                setPadding(d(4), d(4), d(4), d(4)); setOnClickListener { finish() }
+            })
+            addView(TextView(this@TestActivity).apply {
+                text = "Accuracy test"; textSize = 28f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                setPadding(d(14), 0, 0, 0)
+            })
+        })
+        page.addView(ScrollView(this).apply { addView(column) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(Ui.primaryButton(this, "Copy results").apply { setOnClickListener { copyReport() } },
+            LinearLayout.LayoutParams(-1, -2).apply { setMargins(d(20), d(8), d(20), d(16)) })
+        setContentView(page)
     }
 
-    private fun text(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t; textSize = size; setTextColor(color)
-        if (bold) setTypeface(null, Typeface.BOLD)
-        setPadding(0, 6, 0, 6)
+    /** A small score chip: green for 90 and up, amber for 75 and up, red below that. */
+    private fun scoreChip(label: String, pct: Int?): TextView {
+        val (fg, bg) = when {
+            pct == null -> Color.parseColor("#B5B5BE") to Ui.chip
+            pct >= 90 -> Color.parseColor("#34C759") to Color.parseColor("#17301F")
+            pct >= 75 -> Color.parseColor("#E0A93B") to Color.parseColor("#33280F")
+            else -> Color.parseColor("#F06A6A") to Color.parseColor("#3A1B1B")
+        }
+        return Ui.chip(this, if (pct == null) label else "$label $pct%").apply {
+            setTextColor(fg); background = Ui.shape(this@TestActivity, bg, 12); textSize = 14f
+        }
+    }
+
+    private fun say(i: Int, message: String) {
+        detailViews[i].text = message
+        detailViews[i].visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun onRecord(i: Int) {
         if (active == i && dictator.isRecording) {              // Stop
             buttons[i].text = "Working..."; buttons[i].isEnabled = false
-            resultViews[i].text = "Writing it out..."
+            say(i, "Writing it out...")
             dictator.stop { outcome -> runOnUiThread { finished(i, outcome) } }
             return
         }
@@ -142,11 +171,12 @@ class TestActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1); return
         }
         val problem = dictator.start()
-        if (problem != null) { resultViews[i].text = problem; return }
+        if (problem != null) { say(i, problem); return }
         active = i
         buttons.forEachIndexed { n, b -> if (n != i) b.isEnabled = false }
         buttons[i].text = "Stop"
-        resultViews[i].text = "Listening..."
+        chipRows[i].removeAllViews()
+        say(i, "Listening...")
     }
 
     private fun finished(i: Int, o: Outcome) {
@@ -154,7 +184,7 @@ class TestActivity : Activity() {
         active = -1
         buttons.forEach { it.isEnabled = true; it.text = "Record" }
         buttons[i].text = "Record again"
-        playButtons[i].visibility = if (o.audio != null) android.view.View.VISIBLE else android.view.View.GONE
+        playButtons[i].visibility = if (o.audio != null) View.VISIBLE else View.GONE
         render(i)
         updateSummary()
     }
@@ -185,9 +215,12 @@ class TestActivity : Activity() {
 
     private fun render(i: Int) {
         val o = results[i] ?: return
-        resultViews[i].text = if (o.text == null) "No result: ${o.note}" else
-            "Whisper heard: ${o.raw}\n  → ${rawScore(i)}% match to what you read\n\n" +
-            "After cleanup: ${o.text}\n  → ${cleanScore(i)}% match to the ideal result  (${seconds(o.totalSeconds)} s)"
+        chipRows[i].removeAllViews()
+        if (o.text == null) { say(i, "No result: ${o.note}"); return }
+        chipRows[i].addView(scoreChip("Whisper", rawScore(i)))
+        chipRows[i].addView(scoreChip("Cleaned", cleanScore(i)))
+        chipRows[i].addView(scoreChip("${seconds(o.totalSeconds)} s", null))
+        say(i, "Whisper heard: ${o.raw}\nAfter cleanup: ${o.text}")
     }
 
     /** One line per part: the average Whisper score and after-cleanup score for the sentences done so far. */
@@ -200,7 +233,10 @@ class TestActivity : Activity() {
                 "after cleanup ${done.mapNotNull { cleanScore(it) }.average().toInt()}%  (${done.size} of ${all.size} done)"
         }.joinToString("\n")
 
-    private fun updateSummary() { summary.text = averages() }
+    private fun updateSummary() {
+        summary.text = averages()
+        summary.visibility = if (summary.text.isEmpty()) View.GONE else View.VISIBLE
+    }
 
     private fun copyReport() {
         val done = prompts.indices.filter { results[it] != null }

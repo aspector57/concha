@@ -12,8 +12,8 @@ Sample words in them (Tomasz, Priya, kancha, the sizes 140 MB / 460 MB) are plac
 | Settings, bottom half | `mockups/04-settings-bottom-FINAL.webp` (approved; `03-...OLD...` is the replaced arrow-text version) | BUILT in 0.13.1 (Claude key now lives in Settings) |
 | Dictation log | `mockups/05-dictation-log.webp` (approved) | BUILT in 0.13.4 |
 | Floating button states | not designed yet (idle faint grey, listening green, working orange; already built, just restyle) | no |
-| Accuracy test | `mockups/06-accuracy-test.webp` (approved; real screen has Part 1 and Part 2 and an average per part) | no |
-| Cleanup check | `mockups/07-cleanup-check.webp` (approved; the case names and results in it are made-up examples) | no |
+| Accuracy test | `mockups/06-accuracy-test.webp` (approved; real screen has Part 1 and Part 2 and an average per part) | BUILT in 0.13.5 |
+| Cleanup check | `mockups/07-cleanup-check.webp` (approved; the case names and results in it are made-up examples) | BUILT in 0.13.5 |
 
 The designs are finished and the owner said to start building (floating button stays as it is). Build order: shared look + main screen (done), Settings (incl. Claude key card), Dictation log, Accuracy test, Cleanup check.
 
@@ -60,3 +60,8 @@ Screens still to design (one prompt each):
   compact result rows with check marks; failed rows expand to Heard / Wanted / Got; pinned "Copy results".
 
 The owner's logo files are in `assets/` (`logo.png`, `app_icon_1024.png`).
+
+## Open follow-ups
+- The owner has NOT yet tried the redesigned Dictation log (they were at work). Remind them to test it and give
+  feedback if we do not get back to it within a few rounds. Turn it on in Settings > Dictation log, then Save.
+- Floating button keeps its current look. All designed screens are now built (0.13.5); next is feedback and polish.

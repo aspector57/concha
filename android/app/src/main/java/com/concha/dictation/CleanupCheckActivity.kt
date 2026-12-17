@@ -7,6 +7,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -228,44 +230,93 @@ class CleanupCheckActivity : Activity() {
             "I will have the draft ready tomorrow morning. Thanks, Aaron", false)
     )
 
-    private lateinit var output: TextView
-    private lateinit var runButton: Button
+    private lateinit var status: TextView
+    private lateinit var runButton: PrimaryButton
+    private lateinit var results: LinearLayout
+    private lateinit var newNum: TextView
+    private lateinit var oldNum: TextView
+    private lateinit var emailNum: TextView
     @Volatile private var report = ""
+    private val d = { v: Int -> Ui.dp(this, v) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Ui.bg
+        window.navigationBarColor = Ui.bg
+
         val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0A0A0B"))
-            setPadding(48, 72, 48, 72)
+            orientation = LinearLayout.VERTICAL; setPadding(d(20), d(4), d(20), d(20))
         }
-        column.addView(text("Cleanup check", 28f, Color.WHITE, bold = true))
-        column.addView(text("Sends sample sentences (text only, no microphone) to Claude twice: with the OLD cleanup " +
-            "instructions and the NEW ones (the old set is the first fixes, so some new cases are expected to fail on old). ✓ means it came out right. Takes about a minute and costs a few cents.",
-            14f, Color.parseColor("#9A9AA3")))
-        runButton = Button(this).apply {
-            text = "Run the check"; textSize = 17f; setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#E8571A")); setOnClickListener { run() }
+        // --- Three big numbers ---
+        val stats = Ui.card(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun stat(label: String): TextView {
+            val number = TextView(this).apply {
+                text = "-"; textSize = 30f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            }
+            stats.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                addView(Ui.body(this@CleanupCheckActivity, label, 15f).apply { gravity = Gravity.CENTER })
+                addView(number)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            return number
         }
-        column.addView(runButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 32 })
-        output = text("", 14f, Color.parseColor("#CFCFD6")).apply { setPadding(0, 32, 0, 0) }
-        column.addView(output)
-        column.addView(Button(this).apply {
-            text = "Copy results"; setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#E8571A"))
-            setOnClickListener { copy() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 32 })
-        column.addView(Button(this).apply {
-            text = "Back"; setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#2E2E34"))
-            setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16 })
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.parseColor("#0A0A0B")); addView(column) })
+        newNum = stat("New"); oldNum = stat("Old"); emailNum = stat("Email")
+        column.addView(stats)
+
+        runButton = Ui.primaryButton(this, "Run").apply { setOnClickListener { run() } }
+        column.addView(runButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = d(10) })
+        status = Ui.body(this, "Sends sample sentences (text only, no microphone) to Claude with the old and the new cleanup instructions. " +
+            "Takes about a minute and costs a few cents. Tap any row for details.", 13f).apply { setPadding(0, 0, 0, d(14)) }
+        column.addView(status)
+        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(results)
+
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.bg) }
+        page.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(d(20), d(24), d(20), d(12))
+            addView(Ui.icon(this@CleanupCheckActivity, R.drawable.ic_back, Color.WHITE, 26).apply {
+                setPadding(d(4), d(4), d(4), d(4)); setOnClickListener { finish() }
+            })
+            addView(TextView(this@CleanupCheckActivity).apply {
+                text = "Cleanup check"; textSize = 28f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                setPadding(d(14), 0, 0, 0)
+            })
+        })
+        page.addView(ScrollView(this).apply { addView(column) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(Ui.outlineButton(this, "Copy results", 17f).apply { setOnClickListener { copy() } },
+            LinearLayout.LayoutParams(-1, -2).apply { setMargins(d(20), d(8), d(20), d(16)) })
+        setContentView(page)
     }
 
-    private fun text(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t; textSize = size; setTextColor(color)
-        if (bold) setTypeface(null, Typeface.BOLD)
-        setPadding(0, 6, 0, 6)
+    /** One result row: number, name, a tick or cross. Failed rows are red and open; tap any row to open or close it. */
+    private fun resultRow(num: String, label: String, good: Boolean, note: String?, detail: String): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = if (good) Ui.shape(this@CleanupCheckActivity, Ui.card, 16, Ui.border)
+                         else Ui.shape(this@CleanupCheckActivity, Color.parseColor("#2A1517"), 16, Ui.red)
+            setPadding(d(16), d(12), d(16), d(12))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = d(8) }
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(Ui.body(this, num, 14f).apply { minWidth = d(34) })
+        header.addView(Ui.body(this, label, 16f, Color.WHITE).apply { setTypeface(null, Typeface.BOLD) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        if (note != null) header.addView(Ui.body(this, note, 12f).apply { setPadding(0, 0, d(10), 0) })
+        header.addView(TextView(this).apply {
+            text = if (good) "✓" else "✗"; textSize = 20f; setTypeface(null, Typeface.BOLD)
+            setTextColor(if (good) Color.parseColor("#34C759") else Ui.red)
+        })
+        card.addView(header)
+        val body = Ui.body(this, detail, 14f, Color.parseColor("#C8C8D0")).apply {
+            setPadding(0, d(8), 0, 0); visibility = if (good) View.GONE else View.VISIBLE
+        }
+        card.addView(body)
+        card.setOnClickListener { body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        return card
     }
+
+    private fun sectionTitle(text: String) = Ui.title(this, text, 18f).apply { setPadding(0, d(14), 0, d(10)) }
 
     /** Right if the words match the expected result (capitals and punctuation do not count). */
     private fun ok(got: String, c: Case) =
@@ -275,13 +326,15 @@ class CleanupCheckActivity : Activity() {
 
     private fun run() {
         val key = getSharedPreferences("concha", MODE_PRIVATE).getString("claude_key", "") ?: ""
-        if (key.isEmpty()) { output.text = "Add your Claude key first (main screen, Claude key)."; return }
-        runButton.isEnabled = false
+        if (key.isEmpty()) { status.text = "Add your Claude key first (Settings > Claude key)."; return }
+        runButton.isEnabled = false; runButton.alpha = 0.6f
+        results.removeAllViews()
+        newNum.text = "-"; oldNum.text = "-"; emailNum.text = "-"
         thread {
             val lines = StringBuilder()
             var oldRight = 0; var newRight = 0
             for ((n, c) in cases.withIndex()) {
-                runOnUiThread { output.text = "Working on ${n + 1} of ${cases.size}...\n\n$lines" }
+                runOnUiThread { status.text = "Working on ${n + 1} of ${cases.size}..." }
                 val oldOut = attempt(key, c.heard, Cleaner.PROMPT_V1)
                 val newOut = attempt(key, c.heard, Cleaner.PROMPT)
                 val oldOk = ok(oldOut, c); val newOk = ok(newOut, c)
@@ -295,20 +348,38 @@ class CleanupCheckActivity : Activity() {
                     if (!newOk) lines.append("   new gave: $newOut\n")
                 }
                 lines.append("\n")
+                val detail = "Heard     ${c.heard}\nWanted    ${c.expected}\nNew gave  $newOut\nOld gave  $oldOut" +
+                    "\n(${if (c.shouldChange) "should be fixed" else "must stay as it is"})"
+                val done = n + 1; val nr = newRight; val orr = oldRight
+                runOnUiThread {
+                    results.addView(resultRow("%02d".format(done), c.label, newOk, if (!oldOk) "old ✗" else null, detail))
+                    newNum.text = "$nr/$done"; oldNum.text = "$orr/$done"
+                }
             }
             // ---- Email mode (new instructions, app = Gmail) ----
             var emailRight = 0
             lines.append("EMAIL MODE (app: Gmail)\n")
+            runOnUiThread { results.addView(sectionTitle("Email mode (Gmail)")) }
             for ((n, c) in emailCases.withIndex()) {
-                runOnUiThread { output.text = "Working on email check ${n + 1} of ${emailCases.size}...\n\n$lines" }
+                runOnUiThread { status.text = "Working on email check ${n + 1} of ${emailCases.size}..." }
                 val out = try { Cleaner.clean(key, c.heard, emptyList(), Cleaner.PROMPT, "Gmail") } catch (e: Exception) { "ERROR: ${e.message}" }
                 val good = Scoring.words(out) == Scoring.words(c.expected) && (!c.needsBreaks || out.contains('\n'))
                 if (good) emailRight++
                 lines.append("E${n + 1}. ${c.label}\n   ${if (good) "✓" else "✗"}\n   gave:\n${out.prependIndent("      ")}\n\n")
+                val er = emailRight; val done = n + 1
+                runOnUiThread {
+                    results.addView(resultRow("E${n + 1}", c.label, good, null, out))
+                    emailNum.text = "$er/$done"
+                }
             }
             val head = "CLEANUP CHECK\nEmail mode: $emailRight of ${emailCases.size} right\n\nOld instructions: $oldRight of ${cases.size} right\nNew instructions: $newRight of ${cases.size} right\n\n"
             report = head + lines
-            runOnUiThread { output.text = report; runButton.isEnabled = true }
+            runOnUiThread {
+                status.text = "Done. Tap Copy results to paste the report into the chat."
+                for ((tv, right, total) in listOf(Triple(newNum, newRight, cases.size), Triple(oldNum, oldRight, cases.size), Triple(emailNum, emailRight, emailCases.size)))
+                    tv.setTextColor(if (right == total) Color.parseColor("#34C759") else Color.WHITE)
+                runButton.isEnabled = true; runButton.alpha = 1f
+            }
         }
     }
 
