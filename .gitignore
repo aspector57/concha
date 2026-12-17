@@ -1,0 +1,19 @@
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+
+# Python clutter
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Your voice recordings and downloaded speech models stay on your machine
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.flac
+*.webm
+samples/
