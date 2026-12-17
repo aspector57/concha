@@ -10,6 +10,7 @@ Step 2 (cleanup) asks Claude to remove filler words and resolve self-corrections
 
 import argparse
 import os
+import re
 import platform
 import sys
 import time
@@ -219,6 +220,24 @@ def tighten_hint() -> str:
     )
 
 
+OUTPUT_FORMAT = (
+    "\n\nOutput format: put the final cleaned text inside <cleaned> and </cleaned> tags and"
+    " write nothing outside them: no notes, no explanations, no second attempts. If you"
+    " change your mind about a word, just put the corrected final text inside the tags."
+)
+
+
+def extract_cleaned(reply: str) -> str:
+    """Keep only what is inside the last <cleaned> tags, so no notes from Claude reach the user's text.
+    If the tags are missing, the whole reply is used."""
+    found = re.findall(r"<cleaned>(.*?)</cleaned>", reply, flags=re.DOTALL)
+    if found:
+        return found[-1].strip()
+    if "<cleaned>" in reply:  # opened but never closed
+        return reply.split("<cleaned>")[-1].strip()
+    return reply.strip()
+
+
 def system_prompt(vocabulary=None, email_app=None, tighten=False) -> str:
     """The cleanup instructions, plus the user's word list and the email hint when they apply."""
     prompt = CLEANUP_SYSTEM_PROMPT
@@ -235,7 +254,7 @@ def system_prompt(vocabulary=None, email_app=None, tighten=False) -> str:
         prompt += email_hint(email_app)
     if tighten:
         prompt += tighten_hint()
-    return prompt
+    return prompt + OUTPUT_FORMAT
 
 
 def clean(client, raw_text: str, model: str, vocabulary=None, email_app=None, tighten=False) -> str:
@@ -284,7 +303,7 @@ def clean(client, raw_text: str, model: str, vocabulary=None, email_app=None, ti
     if response.stop_reason == "refusal":
         sys.exit("Claude declined to clean this text.")
 
-    return "".join(b.text for b in response.content if b.type == "text").strip()
+    return extract_cleaned("".join(b.text for b in response.content if b.type == "text"))
 
 
 def main() -> None:

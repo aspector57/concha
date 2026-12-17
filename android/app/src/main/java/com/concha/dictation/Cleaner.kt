@@ -120,7 +120,22 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
         " sure something is padding, keep it." +
         "\n"
 
-    private fun systemPrompt(base: String, vocabulary: List<String>, emailApp: String?, tighten: Boolean): String {
+    // Claude must put its answer inside <cleaned> tags; anything outside them (notes, second attempts) is thrown away.
+    private const val OUTPUT_FORMAT = "\n\nOutput format: put the final cleaned text inside <cleaned> and </cleaned> tags and" +
+        " write nothing outside them: no notes, no explanations, no second attempts. If you" +
+        " change your mind about a word, just put the corrected final text inside the tags."
+
+    private fun extractCleaned(reply: String): String {
+        val found = Regex("<cleaned>(.*?)</cleaned>", RegexOption.DOT_MATCHES_ALL).findAll(reply).toList()
+        if (found.isNotEmpty()) return found.last().groupValues[1].trim()
+        if (reply.contains("<cleaned>")) return reply.substringAfterLast("<cleaned>").trim()   // opened, never closed
+        return reply.trim()
+    }
+
+    private fun systemPrompt(base: String, vocabulary: List<String>, emailApp: String?, tighten: Boolean): String =
+        systemPromptBody(base, vocabulary, emailApp, tighten) + OUTPUT_FORMAT
+
+    private fun systemPromptBody(base: String, vocabulary: List<String>, emailApp: String?, tighten: Boolean): String {
         val withEmail = (if (emailApp != null) base + emailHint(emailApp) else base) + (if (tighten) tightenHint() else "")
         if (vocabulary.isEmpty()) return withEmail
         return withEmail +
@@ -169,6 +184,6 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
             val part = parts.getJSONObject(i)
             if (part.optString("type") == "text") sb.append(part.getString("text"))
         }
-        return sb.toString().trim()
+        return extractCleaned(sb.toString())
     }
 }
