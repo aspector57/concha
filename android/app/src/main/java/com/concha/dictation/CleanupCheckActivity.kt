@@ -188,6 +188,16 @@ class CleanupCheckActivity : Activity() {
         Case("Whisper-style: two exclamations",
             "I'm so excited. Exclamation mark. Can't wait. Exclamation mark.",
             "I'm so excited! Can't wait!", true, "!", listOf("exclamation", ".!", " !")),
+        // ---- Whisper mishears the phrase itself (real examples from the owner's phone) ----
+        Case("Garbled: escamation park",
+            "That was so funny. Escamation park.",
+            "That was so funny!", true, "!", listOf("escamation", "park", ".!", " !")),
+        Case("Garbled: ask llamation mark",
+            "I can't wait to see you. Ask llamation mark.",
+            "I can't wait to see you!", true, "!", listOf("llamation", "mark", ".!", " !")),
+        Case("Garbled word, not punctuation",
+            "The park is near the lake.",
+            "The park is near the lake.", false),
         // ---- Does it drop an opening 'So'? (one earlier run did) ----
         Case("So, um (opener kept)",
             "So, um, I was thinking we could go.",

@@ -48,6 +48,10 @@ Do:
   "new line" -> a line break, "new paragraph" -> a blank line. Only do this when it is
   clearly a command to type that mark, not when the words are part of what they are
   saying ("a period of time", "what an exclamation mark means").
+  The speech-to-text often garbles these phrases ("escamation park", "ask llamation
+  mark", "exclamation point" heard as "explanation mark"). If a garbled sound-alike
+  clearly stands where the speaker is dictating a mark, at the end of a sentence or
+  clause, treat it as that mark. If it is unclear, leave the words alone.
 - Keep slang and texting abbreviations (lol, lmao, omg, idk, btw) exactly as spoken.
 
 Do not:
