@@ -35,6 +35,7 @@ from AppKit import (
     NSScrollView,
     NSTableColumn,
     NSTableView,
+    NSTextAlignmentCenter,
     NSTextField,
     NSTextView,
     NSView,
@@ -83,7 +84,7 @@ def _styled(text, color, size=13, bold=False, center=False):
     attributes = {NSFontAttributeName: _font(size, bold), NSForegroundColorAttributeName: color}
     if center:  # without this, a button's text sits against its right edge
         style = NSMutableParagraphStyle.alloc().init()
-        style.setAlignment_(2)
+        style.setAlignment_(NSTextAlignmentCenter)
         attributes[NSParagraphStyleAttributeName] = style
     return NSAttributedString.alloc().initWithString_attributes_(text, attributes)
 
@@ -101,7 +102,7 @@ def _button(title, x, y, w, h, target, action, primary=False):
     """A flat rounded button (orange for the main action, dark grey otherwise)."""
     b = NSButton.alloc().initWithFrame_(NSMakeRect(x, y, w, h))
     b.setBordered_(False)
-    b.setAlignment_(2)  # centered
+    b.setAlignment_(NSTextAlignmentCenter)
     b.setWantsLayer_(True)
     b.layer().setCornerRadius_(8)
     b.layer().setBackgroundColor_((ORANGE if primary else PANEL_HI).CGColor())
@@ -257,7 +258,7 @@ class SettingsController(NSObject):
             b = NSButton.alloc().initWithFrame_(
                 NSMakeRect(x, HEIGHT - PAGE_TOP + 4, width, 32))
             b.setBordered_(False)
-            b.setAlignment_(2)
+            b.setAlignment_(NSTextAlignmentCenter)
             b.setTag_(i)
             b.setTarget_(self)
             b.setAction_("tabClicked:")
