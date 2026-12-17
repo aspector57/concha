@@ -1,0 +1,113 @@
+package com.concha.dictation
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import kotlin.concurrent.thread
+import kotlin.math.sqrt
+
+/** What came out of one dictation. [text] is null when there is nothing to type. */
+data class Outcome(val text: String?, val note: String, val cleaned: Boolean = false,
+                   val speechSeconds: Double = 0.0, val totalSeconds: Double = 0.0)
+
+/**
+ * The whole dictation pipeline, shared by the app screen and the floating button:
+ * record -> Whisper (on the phone) -> Claude cleanup (text only) -> result.
+ */
+class Dictator(context: Context) {
+
+    private val context = context.applicationContext
+    private val sampleRate = 16000          // Whisper wants 16,000 samples a second
+    private val audio = ArrayList<Float>()  // everything heard, as numbers between -1 and 1
+    private var loudSlices = 0              // 50 ms slices that are clearly speech
+    private var loudest = 0.0
+    private var recorder: Thread? = null
+
+    @Volatile var isRecording = false; private set
+    @Volatile var isWorking = false; private set
+
+    // Words Whisper tends to invent out of faint noise (same idea as the Mac app).
+    private val phantoms = setOf("thank you", "thanks for watching", "you", "bye", "thanks")
+
+    fun savedKey(): String =
+        context.getSharedPreferences("concha", Context.MODE_PRIVATE).getString("claude_key", "") ?: ""
+
+    /** Starts listening. Returns a plain-English problem, or null if it started. */
+    fun start(): String? {
+        if (isWorking) return "Still finishing the last one."
+        if (isRecording) return null
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            return "Concha needs the microphone. Open Concha and allow it."
+        if (!SpeechModel.get(context).isDownloaded())
+            return "Open Concha once so it can download the speech model."
+        audio.clear(); loudSlices = 0; loudest = 0.0
+        isRecording = true
+        recorder = thread { recordLoop() }
+        return null
+    }
+
+    private fun recordLoop() {
+        val minBuffer = AudioRecord.getMinBufferSize(
+            sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val mic = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuffer * 2)
+        val chunk = ShortArray(sampleRate / 20)   // 50 ms at a time, like the Mac app
+        mic.startRecording()
+        while (isRecording) {
+            val n = mic.read(chunk, 0, chunk.size)
+            if (n <= 0) continue
+            var sum = 0.0
+            for (i in 0 until n) { val v = chunk[i] / 32768.0; audio.add(v.toFloat()); sum += v * v }
+            val rms = sqrt(sum / n)
+            loudest = maxOf(loudest, rms)
+            if (rms > 0.012) loudSlices++
+        }
+        mic.stop()
+        mic.release()
+    }
+
+    /** Stops listening and works on it in the background. [onResult] runs on a background thread. */
+    fun stop(onResult: (Outcome) -> Unit) {
+        if (!isRecording) return
+        isRecording = false
+        isWorking = true
+        thread {
+            recorder?.join()
+            val outcome = try { process() } catch (e: Exception) { Outcome(null, "Problem: ${e.message}") }
+            isWorking = false
+            onResult(outcome)
+        }
+    }
+
+    private fun process(): Outcome {
+        val started = System.currentTimeMillis()
+        val seconds = audio.size / sampleRate.toDouble()
+        // If it was basically silence, do NOT ask Whisper: it invents words ("Thank you") from silence.
+        if (loudSlices < 4) return Outcome(null, "Didn't hear anything.")
+
+        val samples = audio.toFloatArray()
+        // Whisper reads at most 30 seconds at a time, so longer recordings go in pieces.
+        val piece = 28 * sampleRate
+        val raw = (samples.indices step piece).joinToString(" ") { from ->
+            SpeechModel.get(context).transcribe(samples.copyOfRange(from, minOf(samples.size, from + piece)))
+        }.trim()
+
+        if (raw.isBlank() || raw.trim(' ', '.', '!', '?', ',').lowercase() in phantoms)
+            return Outcome(null, "Didn't catch any words.")
+
+        val key = savedKey()
+        if (key.isEmpty())
+            return Outcome(raw, "Not cleaned up: open Concha and tap \"Claude key\" to add your key.",
+                false, seconds, (System.currentTimeMillis() - started) / 1000.0)
+        return try {
+            val cleaned = Cleaner.clean(key, raw)
+            Outcome(cleaned, "", true, seconds, (System.currentTimeMillis() - started) / 1000.0)
+        } catch (e: Exception) {
+            Outcome(raw, "Cleanup failed (${e.message}), so this is the uncleaned text.",
+                false, seconds, (System.currentTimeMillis() - started) / 1000.0)
+        }
+    }
+}

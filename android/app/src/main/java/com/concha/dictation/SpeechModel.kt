@@ -111,6 +111,14 @@ class SpeechModel(private val context: Context) {
     }
 
     companion object {
+        @Volatile private var instance: SpeechModel? = null
+
+        /** One shared model for the whole app (the screen and the floating button both use it). */
+        fun get(context: Context): SpeechModel =
+            instance ?: synchronized(this) {
+                instance ?: SpeechModel(context.applicationContext).also { instance = it }
+            }
+
         const val ARCHIVE_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.tar.bz2"
     }

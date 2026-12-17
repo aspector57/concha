@@ -3,11 +3,16 @@
 
     <!-- Needed to hear you. Android asks you to allow it the first time. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Needed once, to download the speech model. Your voice never leaves the phone. -->
+    <!-- Needed to download the speech model, and to send your text to Claude for cleanup. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The floating button: drawn over other apps, kept alive by a notification. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="Concha"
+        android:label="@string/app_name"
         android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
@@ -18,5 +23,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The floating button. -->
+        <service
+            android:name=".BubbleService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Types the text into the box you were using. -->
+        <service
+            android:name=".ConchaAccessibilityService"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_config" />
+        </service>
     </application>
 </manifest>
