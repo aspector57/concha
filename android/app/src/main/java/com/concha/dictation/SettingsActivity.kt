@@ -41,6 +41,7 @@ class SettingsActivity : Activity() {
     private lateinit var wordsField: EditText
     private lateinit var correctionsField: EditText
     private lateinit var emailBox: CheckBox
+    private lateinit var logBox: CheckBox
 
     // Teach a word
     private val dictator by lazy { Dictator(this) }
@@ -91,6 +92,14 @@ class SettingsActivity : Activity() {
             text = "Use email mode"; setTextColor(Color.WHITE); isChecked = Settings.emailMode(this@SettingsActivity)
         }
         column.addView(emailBox)
+
+        // --- Dictation log ---
+        column.addView(heading("Dictation log"))
+        column.addView(label("Keeps a list, on this phone only, of what you dictate with the floating logo: the time, the app, what Whisper heard and what Concha typed. Text only, never audio, and it never watches what you type yourself. Entries older than 14 days are deleted. Off until you turn it on. View it from the main screen.", 14f, muted))
+        logBox = CheckBox(this).apply {
+            text = "Keep a dictation log"; setTextColor(Color.WHITE); isChecked = Settings.logOn(this@SettingsActivity)
+        }
+        column.addView(logBox)
 
         // --- Microphone ---
         column.addView(heading("Microphone"))
@@ -304,6 +313,7 @@ class SettingsActivity : Activity() {
         Settings.setModel(this, chosenModel)
         Settings.setMicSource(this, chosenMic)
         Settings.setEmailMode(this, emailBox.isChecked)
+        Settings.setLogOn(this, logBox.isChecked)
         Settings.setLanguage(this, Settings.LANGUAGES[languageSpinner.selectedItemPosition].second)
         Settings.setWordsText(this, wordsField.text.toString())
         Settings.setCorrectionsText(this, correctionsField.text.toString())

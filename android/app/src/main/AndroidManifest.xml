@@ -26,6 +26,9 @@
         </activity>
 
         <activity
+            android:name=".LogActivity"
+            android:exported="false" />
+        <activity
             android:name=".CleanupCheckActivity"
             android:exported="false" />
         <activity

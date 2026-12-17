@@ -160,12 +160,15 @@ class BubbleService : Service() {
         }
     }
 
+    private var frontApp: String? = null     // which app was in front when this dictation began
+
     private fun onTap() {
         if (dictator.isRecording) {
             setMode(Mode.WORKING)                       // orange: working
             dictator.stop { outcome -> main.post { finish(outcome) } }
         } else {
-            val app = EmailApps.nameFor(ConchaAccessibilityService.instance?.foregroundPackage())
+            frontApp = ConchaAccessibilityService.instance?.foregroundPackage()
+            val app = EmailApps.nameFor(frontApp)
             val problem = dictator.start(app)
             if (problem != null) toast(problem) else setMode(Mode.LISTENING)   // green: listening
         }
@@ -176,6 +179,7 @@ class BubbleService : Service() {
         refreshVisibility()
         val text = outcome.text
         if (text == null) { toast(outcome.note); return }
+        DictationLog.add(this, outcome, frontApp)      // only saves if the owner switched the log on
 
         // Always leave it on the clipboard too, as a backup if typing is not possible.
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

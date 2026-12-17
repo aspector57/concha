@@ -41,6 +41,10 @@ Latest check (version 0.11.4): new instructions 54 of 54, old 50 of 54, email mo
 "lol" typed as "hello" and odd "exclamation mark" output; both look like Whisper's doing, not cleanup. Needs one voice
 test using the debug view ("Whisper heard" vs "After cleanup").
 Keep `Cleaner.PROMPT` in step with `CLEANUP_SYSTEM_PROMPT` in `core/concha_clean.py`.
+Also done: dictation log (version 0.12.0): OFF until switched on in Settings. Saves, on the phone only, one entry per
+floating-logo dictation (time, front app's package name, what Whisper heard, what Concha typed; text only, never audio,
+never the owner's own typing). Screen: main screen > Dictation log (flag as wrong, add a note, copy all or flagged,
+clear). Entries older than 14 days are deleted. Code: `DictationLog.kt`, `LogActivity.kt`.
 Also done: email mode (Gmail, Outlook, Samsung Email and a few more email apps; switch in Settings; only app names are sent, never screen contents). Webmail in a browser is not detected.
 Not done: light/dark mode, saving the logo position across restarts, syncing words/corrections with the Mac,
 deleting downloaded models. The Mac app still has the older cleanup wording until the owner next applies the

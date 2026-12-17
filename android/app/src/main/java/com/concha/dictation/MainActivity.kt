@@ -92,6 +92,7 @@ class MainActivity : Activity() {
         layout.addView(typingLink)
         layout.addView(link { startActivity(Intent(this, TestActivity::class.java)) }.apply { text = "Accuracy test" })
         layout.addView(link { startActivity(Intent(this, CleanupCheckActivity::class.java)) }.apply { text = "Cleanup check" })
+        layout.addView(link { startActivity(Intent(this, LogActivity::class.java)) }.apply { text = "Dictation log" })
         layout.addView(link { startActivity(Intent(this, SettingsActivity::class.java)) }.apply { text = "Settings" })
         layout.addView(link { askForKey() }.apply { text = "Claude key" })
         // So we can always tell which build is installed.

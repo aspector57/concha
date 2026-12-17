@@ -31,6 +31,10 @@ object Settings {
     fun emailMode(c: Context): Boolean = prefs(c).getBoolean("email_mode", true)
     fun setEmailMode(c: Context, on: Boolean) = prefs(c).edit().putBoolean("email_mode", on).apply()
 
+    /** The dictation log is OFF until the owner turns it on. */
+    fun logOn(c: Context): Boolean = prefs(c).getBoolean("dictation_log", false)
+    fun setLogOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("dictation_log", on).apply()
+
     fun language(c: Context): String =
         prefs(c).getString("language", "en").takeIf { v -> LANGUAGES.any { it.second == v } } ?: "en"
     fun setLanguage(c: Context, v: String) = prefs(c).edit().putString("language", v).apply()
