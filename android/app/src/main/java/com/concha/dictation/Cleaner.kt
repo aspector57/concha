@@ -38,11 +38,22 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
     private const val MODEL = "claude-haiku-5-5"
 
     /** Returns the cleaned text. Throws an Exception with a plain message if it fails. */
-    fun clean(apiKey: String, rawText: String): String {
+    /** The cleanup rules, plus your personal word list if you have one (same wording as the Mac app). */
+    private fun systemPrompt(vocabulary: List<String>): String {
+        if (vocabulary.isEmpty()) return PROMPT
+        return PROMPT +
+            "\n\nThe speaker's personal word list (names and terms, spelled the way they want):\n" +
+            vocabulary.joinToString("\n") { "- $it" } +
+            "\nIf the transcript has a word that sounds like one of these, use the listed" +
+            " spelling. This list is only a spelling guide: never add a word from it that the" +
+            " speaker did not say."
+    }
+
+    fun clean(apiKey: String, rawText: String, vocabulary: List<String> = emptyList()): String {
         val body = JSONObject()
             .put("model", MODEL)
             .put("max_tokens", 4096)
-            .put("system", PROMPT)
+            .put("system", systemPrompt(vocabulary))
             .put(
                 "messages", JSONArray().put(
                     JSONObject()

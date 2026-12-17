@@ -85,6 +85,7 @@ class MainActivity : Activity() {
         typingLink = link { openTypingSettings() }
         layout.addView(overlayLink)
         layout.addView(typingLink)
+        layout.addView(link { startActivity(Intent(this, SettingsActivity::class.java)) }.apply { text = "Settings" })
         layout.addView(link { askForKey() }.apply { text = "Claude key" })
         // So we can always tell which build is installed.
         val version = packageManager.getPackageInfo(packageName, 0).versionName
@@ -99,6 +100,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        model = SpeechModel.get(this)      // may have been switched in Settings
         refreshControls()
     }
 
@@ -183,7 +185,7 @@ class MainActivity : Activity() {
         cm.setPrimaryClip(ClipData.newPlainText("Concha", text))
         status.text = "$text\n\nCopied. Paste it anywhere." +
             (if (o.note.isEmpty()) "" else "\n${o.note}") +
-            "\n(%.1f s of speech, total %.1f s)".format(o.speechSeconds, o.totalSeconds)
+            "\n(%s model: %.1f s of speech, total %.1f s)".format(o.model, o.speechSeconds, o.totalSeconds)
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {

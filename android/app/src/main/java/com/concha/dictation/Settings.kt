@@ -1,0 +1,58 @@
+package com.concha.dictation
+
+import android.content.Context
+
+/** Everything you can change in Concha's settings, saved privately on the phone. */
+object Settings {
+
+    // (what you see, what Whisper is told). Empty means "work out the language yourself".
+    val LANGUAGES = listOf(
+        "English" to "en", "Spanish" to "es", "French" to "fr", "German" to "de",
+        "Italian" to "it", "Portuguese" to "pt", "Dutch" to "nl", "Polish" to "pl",
+        "Auto-detect" to ""
+    )
+    val MODELS = listOf("base", "small")
+
+    private fun prefs(c: Context) = c.getSharedPreferences("concha", Context.MODE_PRIVATE)
+
+    fun model(c: Context): String =
+        prefs(c).getString("model", "base").takeIf { it in MODELS } ?: "base"
+    fun setModel(c: Context, v: String) = prefs(c).edit().putString("model", v).apply()
+
+    fun language(c: Context): String =
+        prefs(c).getString("language", "en").takeIf { v -> LANGUAGES.any { it.second == v } } ?: "en"
+    fun setLanguage(c: Context, v: String) = prefs(c).edit().putString("language", v).apply()
+
+    // Words and corrections are kept as the plain text you typed.
+    fun wordsText(c: Context): String = prefs(c).getString("words", "") ?: ""
+    fun setWordsText(c: Context, v: String) = prefs(c).edit().putString("words", v).apply()
+    fun correctionsText(c: Context): String = prefs(c).getString("corrections", "") ?: ""
+    fun setCorrectionsText(c: Context, v: String) = prefs(c).edit().putString("corrections", v).apply()
+
+    fun words(c: Context): List<String> =
+        wordsText(c).split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    /** Lines like "Zack -> Zach" (also "=" or "→") become (heard, write) pairs. */
+    fun corrections(c: Context): List<Pair<String, String>> =
+        correctionsText(c).lines().mapNotNull { line ->
+            val m = Regex("^(.*?)\\s*(?:->|→|=)\\s*(.*)$").find(line.trim()) ?: return@mapNotNull null
+            val heard = m.groupValues[1].trim()
+            val write = m.groupValues[2].trim()
+            if (heard.isEmpty() || write.isEmpty() || heard.equals(write, ignoreCase = true)) null else heard to write
+        }.distinctBy { it.first.lowercase() }
+
+    /** Spellings Claude should prefer: your words plus the "write" side of each correction. */
+    fun vocabulary(c: Context): List<String> =
+        (words(c) + corrections(c).map { it.second }).distinct()
+
+    /** Plain find-and-replace (not AI): whole words only, ignoring capitals, longest first. */
+    fun applyCorrections(text: String, rows: List<Pair<String, String>>): String {
+        var out = text
+        for ((heard, write) in rows.sortedByDescending { it.first.length }) {
+            val pattern = Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(heard) + "(?![\\p{L}\\p{N}_])",
+                RegexOption.IGNORE_CASE)
+            out = pattern.replace(out, Regex.escapeReplacement(write))
+        }
+        return out
+    }
+}

@@ -11,7 +11,7 @@ import kotlin.math.sqrt
 
 /** What came out of one dictation. [text] is null when there is nothing to type. */
 data class Outcome(val text: String?, val note: String, val cleaned: Boolean = false,
-                   val speechSeconds: Double = 0.0, val totalSeconds: Double = 0.0)
+                   val speechSeconds: Double = 0.0, val totalSeconds: Double = 0.0, val model: String = "")
 
 /**
  * The whole dictation pipeline, shared by the app screen and the floating button:
@@ -42,7 +42,7 @@ class Dictator(context: Context) {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             return "Concha needs the microphone. Open Concha and allow it."
         if (!SpeechModel.get(context).isDownloaded())
-            return "Open Concha once so it can download the speech model."
+            return "Open Concha once so it can download the speech model (Settings may have switched models)."
         audio.clear(); loudSlices = 0; loudest = 0.0
         isRecording = true
         recorder = thread { recordLoop() }
@@ -88,26 +88,32 @@ class Dictator(context: Context) {
         // If it was basically silence, do NOT ask Whisper: it invents words ("Thank you") from silence.
         if (loudSlices < 4) return Outcome(null, "Didn't hear anything.")
 
+        val model = SpeechModel.get(context)
+        val language = Settings.language(context)
         val samples = audio.toFloatArray()
         // Whisper reads at most 30 seconds at a time, so longer recordings go in pieces.
         val piece = 28 * sampleRate
         val raw = (samples.indices step piece).joinToString(" ") { from ->
-            SpeechModel.get(context).transcribe(samples.copyOfRange(from, minOf(samples.size, from + piece)))
+            model.transcribe(samples.copyOfRange(from, minOf(samples.size, from + piece)), language)
         }.trim()
 
         if (raw.isBlank() || raw.trim(' ', '.', '!', '?', ',').lowercase() in phantoms)
             return Outcome(null, "Didn't catch any words.")
 
+        val corrections = Settings.corrections(context)
+        fun took() = (System.currentTimeMillis() - started) / 1000.0
         val key = savedKey()
         if (key.isEmpty())
-            return Outcome(raw, "Not cleaned up: open Concha and tap \"Claude key\" to add your key.",
-                false, seconds, (System.currentTimeMillis() - started) / 1000.0)
+            return Outcome(Settings.applyCorrections(raw, corrections),
+                "Not cleaned up: open Concha and tap \"Claude key\" to add your key.",
+                false, seconds, took(), model.name)
         return try {
-            val cleaned = Cleaner.clean(key, raw)
-            Outcome(cleaned, "", true, seconds, (System.currentTimeMillis() - started) / 1000.0)
+            val cleaned = Cleaner.clean(key, raw, Settings.vocabulary(context))
+            Outcome(Settings.applyCorrections(cleaned, corrections), "", true, seconds, took(), model.name)
         } catch (e: Exception) {
-            Outcome(raw, "Cleanup failed (${e.message}), so this is the uncleaned text.",
-                false, seconds, (System.currentTimeMillis() - started) / 1000.0)
+            Outcome(Settings.applyCorrections(raw, corrections),
+                "Cleanup failed (${e.message}), so this is the uncleaned text.",
+                false, seconds, took(), model.name)
         }
     }
 }
