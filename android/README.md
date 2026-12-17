@@ -3,8 +3,9 @@
 Concha for Android (Samsung Galaxy). Plain Android views, Kotlin, no extra libraries yet.
 
 Plan, in small steps:
-1. Record from the microphone and show it worked (this step; no AI yet).
-2. Speech-to-text on the phone, then Claude cleanup, then copy to clipboard.
+1. Record from the microphone and show it worked (done).
+2a. Speech-to-text on the phone with Whisper (this step; model downloads on first launch).
+2b. Claude cleanup, then copy to clipboard.
 3. Floating button that types into any app (Accessibility), keeping the Google keyboard.
 4. Settings: word list, corrections, light/dark.
 

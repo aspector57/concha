@@ -1,0 +1,99 @@
+package com.concha.dictation
+
+import android.content.Context
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import java.io.BufferedInputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Whisper speech-to-text that runs on the phone (nothing is sent anywhere).
+ * The model is too big to ship inside the app, so it is downloaded once,
+ * on first use, from the public sherpa-onnx releases, and kept in the app's own folder.
+ */
+class SpeechModel(private val context: Context) {
+
+    private val folder = File(context.filesDir, "whisper-base")
+    private val encoder = File(folder, "encoder.onnx")
+    private val decoder = File(folder, "decoder.onnx")
+    private val tokens = File(folder, "tokens.txt")
+
+    private var recognizer: OfflineRecognizer? = null
+
+    fun isDownloaded() = encoder.exists() && decoder.exists() && tokens.exists()
+
+    /** Downloads and unpacks the model. progress(0..100) is called as it goes. */
+    fun download(progress: (Int) -> Unit) {
+        folder.mkdirs()
+        val conn = URL(ARCHIVE_URL).openConnection() as HttpURLConnection
+        conn.connectTimeout = 20000
+        conn.readTimeout = 30000
+        val size = conn.contentLengthLong.coerceAtLeast(1L)
+
+        // Count the bytes as they come in, so we can show a percentage.
+        val counting = object : java.io.FilterInputStream(conn.inputStream) {
+            var seen = 0L
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val n = super.read(b, off, len)
+                if (n > 0) { seen += n; progress((seen * 100 / size).toInt().coerceIn(0, 99)) }
+                return n
+            }
+        }
+        TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(counting, 1 shl 16))).use { tar ->
+            while (true) {
+                val entry = tar.nextTarEntry ?: break
+                // Keep only the three small "int8" files we need out of the whole download.
+                val target = when {
+                    entry.name.endsWith("-encoder.int8.onnx") -> encoder
+                    entry.name.endsWith("-decoder.int8.onnx") -> decoder
+                    entry.name.endsWith("-tokens.txt") -> tokens
+                    else -> null
+                } ?: continue
+                val part = File(folder, target.name + ".part")
+                part.outputStream().use { out -> tar.copyTo(out) }
+                part.renameTo(target)
+            }
+        }
+        check(isDownloaded()) { "The speech model download was incomplete." }
+        progress(100)
+    }
+
+    /** Turns recorded audio (16,000 samples a second) into text. */
+    @Synchronized
+    fun transcribe(samples: FloatArray, language: String = "en"): String {
+        val rec = recognizer ?: OfflineRecognizer(
+            config = OfflineRecognizerConfig(
+                featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
+                modelConfig = OfflineModelConfig(
+                    whisper = OfflineWhisperModelConfig(
+                        encoder = encoder.absolutePath,
+                        decoder = decoder.absolutePath,
+                        language = language,
+                        task = "transcribe",
+                    ),
+                    tokens = tokens.absolutePath,
+                    numThreads = 4,
+                    provider = "cpu",
+                ),
+            )
+        ).also { recognizer = it }
+        val stream = rec.createStream()
+        stream.acceptWaveform(samples, 16000)
+        rec.decode(stream)
+        val text = rec.getResult(stream).text
+        stream.release()
+        return text.trim()
+    }
+
+    companion object {
+        const val ARCHIVE_URL =
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.tar.bz2"
+    }
+}

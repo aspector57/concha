@@ -3,6 +3,8 @@
 
     <!-- Needed to hear you. Android asks you to allow it the first time. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Needed once, to download the speech model. Your voice never leaves the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:label="Concha"
