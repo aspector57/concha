@@ -44,7 +44,8 @@ Keep `Cleaner.PROMPT` in step with `CLEANUP_SYSTEM_PROMPT` in `core/concha_clean
 Also done: dictation log (version 0.12.0): OFF until switched on in Settings. Saves, on the phone only, one entry per
 floating-logo dictation (time, front app's package name, what Whisper heard, what Concha typed; text only, never audio,
 never the owner's own typing). Screen: main screen > Dictation log (flag as wrong, add a note, copy all or flagged,
-clear). Entries older than 14 days are deleted. Code: `DictationLog.kt`, `LogActivity.kt`.
+clear, and "Fix a word" which adds a correction from an entry). Entries older than 14 days are deleted. Code: `DictationLog.kt`, `LogActivity.kt`.
+Owner decided against a "use my exact words" button: Concha is for people who want cleaned-up text.
 Also done: email mode (Gmail, Outlook, Samsung Email and a few more email apps; switch in Settings; only app names are sent, never screen contents). Webmail in a browser is not detected.
 Not done: light/dark mode, saving the logo position across restarts, syncing words/corrections with the Mac,
 deleting downloaded models. The Mac app still has the older cleanup wording until the owner next applies the

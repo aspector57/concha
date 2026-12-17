@@ -143,8 +143,43 @@ class LogActivity : Activity() {
         buttons.addView(Ui.outlineButton(this, if (e.note.isBlank()) "Add a note" else "Edit note").apply {
             setOnClickListener { editNote(e) }
         })
+        buttons.addView(Ui.outlineButton(this, "Fix a word").apply { setOnClickListener { fixWord(e) } })
         card.addView(buttons)
         return card
+    }
+
+    /**
+     * Teach from the log: pick the wrong word or phrase Concha typed, say how it should be written, and it is
+     * added to Corrections (applied to future dictations, not to this old entry).
+     */
+    private fun fixWord(e: DictationLog.Entry) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(24), d(8), d(24), 0) }
+        box.addView(TextView(this).apply { text = "Concha typed:\n${e.typed}"; textSize = 14f; setPadding(0, 0, 0, d(8)) })
+        val wrong = EditText(this).apply { hint = "The wrong word, as typed"; setSingleLine(true) }
+        val right = EditText(this).apply { hint = "How it should be written"; setSingleLine(true) }
+        box.addView(wrong); box.addView(right)
+        AlertDialog.Builder(this).setTitle("Fix a word").setView(box)
+            .setPositiveButton("Add") { _, _ ->
+                val from = wrong.text.toString().trim()
+                val to = right.text.toString().trim()
+                when {
+                    from.isEmpty() || to.isEmpty() ->
+                        Toast.makeText(this, "Fill in both boxes.", Toast.LENGTH_SHORT).show()
+                    from == to ->
+                        Toast.makeText(this, "Those are the same, nothing to fix.", Toast.LENGTH_SHORT).show()
+                    !e.typed.contains(from, ignoreCase = true) ->
+                        Toast.makeText(this, "\"$from\" isn't in that sentence. Copy it exactly as typed.", Toast.LENGTH_LONG).show()
+                    else -> {
+                        // Replace any older correction for the same word, then add the new one.
+                        val kept = Settings.correctionsText(this).lines().filter { line ->
+                            line.isNotBlank() && !line.substringBefore("->").trim().equals(from, ignoreCase = true)
+                        }
+                        Settings.setCorrectionsText(this, (kept + "$from -> $to").joinToString("\n"))
+                        Toast.makeText(this, "Added: $from -> $to. It applies to future dictations.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun editNote(e: DictationLog.Entry) {
