@@ -322,6 +322,12 @@ class SettingsController(NSObject):
         line.setWantsLayer_(True)
         line.layer().setBackgroundColor_(LINE.CGColor())
         root.addSubview_(line)
+        # moon (in dark mode) or sun (in light mode): one click flips the look at once
+        dark = THEME == "dark"
+        toggle = _button("", 24, 16, 40, 36, self, "toggleLook:")
+        toggle.setAttributedTitle_(_styled("\u263E" if dark else "\u2600", ORANGE, 19, bold=True, center=True))
+        toggle.setToolTip_("Switch to light mode" if dark else "Switch to dark mode")
+        root.addSubview_(toggle)
         save = _button("Save", WIDTH - 24 - 110, 16, 110, 36, self, "saveClicked:", primary=True)
         save.setKeyEquivalent_("\r")
         cancel = _button("Cancel", WIDTH - 24 - 110 - 10 - 100, 16, 100, 36, self, "cancelClicked:")
@@ -347,19 +353,8 @@ class SettingsController(NSObject):
         page.addSubview_(popup)
         self.popup = popup
 
-        page.addSubview_(_label("Appearance", 26, h - 170, 400, 20, bold=True))
-        look = NSPopUpButton.alloc().initWithFrame_pullsDown_(NSMakeRect(26, h - 208, 300, 30), False)
-        for name, value in cs.APPEARANCES:
-            look.addItemWithTitle_(name)
-            if value == self.settings["appearance"]:
-                look.selectItemWithTitle_(name)
-        look.setTarget_(self)
-        look.setAction_("lookChanged:")  # switch the look right away
-        page.addSubview_(look)
-        self.look_popup = look
-
-        page.addSubview_(_label("Startup", 26, h - 262, 400, 20, bold=True))
-        box = NSButton.alloc().initWithFrame_(NSMakeRect(26, h - 296, 400, 24))
+        page.addSubview_(_label("Startup", 26, h - 176, 400, 20, bold=True))
+        box = NSButton.alloc().initWithFrame_(NSMakeRect(26, h - 210, 400, 24))
         box.setButtonType_(3)  # a checkbox
         box.setAttributedTitle_(_styled("Open Concha when I log in", TEXT))
         box.setContentTintColor_(ORANGE)
@@ -369,7 +364,7 @@ class SettingsController(NSObject):
             box.setEnabled_(False)
             page.addSubview_(_label(
                 "Only works in the installed Concha app (not when run from Terminal).",
-                48, h - 318, 500, 16, size=11, color=MUTED))
+                48, h - 232, 500, 16, size=11, color=MUTED))
         page.addSubview_(box)
         self.login_box = box
         return page
@@ -547,15 +542,22 @@ class SettingsController(NSObject):
             self.write_field.setStringValue_("")
             self._enable_teach_row(False)
 
-    # -- changing the look (takes effect at once; only Save makes it permanent) --------
+    # -- changing the look: takes effect AND is remembered at once (no Save needed) ------
     @objc.IBAction
-    def lookChanged_(self, _sender):
+    def toggleLook_(self, _sender):
         self.window.makeFirstResponder_(None)  # finish any cell being edited
+        new_look = "light" if THEME == "dark" else "dark"
+        try:  # remember it now; the rest of the settings are left exactly as saved
+            saved = cs.load_settings(self.settings_path)
+            saved["appearance"] = new_look
+            cs.save_settings(self.settings_path, saved)
+        except OSError as e:
+            print(f"Could not remember the look: {e}", flush=True)
         draft = {
             "language": cs.LANGUAGES[self.popup.indexOfSelectedItem()][1],
             "words_text": str(self.words_text.string()),
             "rows": [list(r) for r in self.rows],
-            "appearance": cs.APPEARANCES[self.look_popup.indexOfSelectedItem()][1],
+            "appearance": new_look,
             "tab": self.tab_index,
         }
         AppHelper.callAfter(self._rebuild_with, draft)
@@ -580,7 +582,7 @@ class SettingsController(NSObject):
             "language": cs.LANGUAGES[self.popup.indexOfSelectedItem()][1],
             "words": cs.parse_words(str(self.words_text.string())),
             "corrections": cs.parse_corrections(self.rows),
-            "appearance": cs.APPEARANCES[self.look_popup.indexOfSelectedItem()][1],
+            "appearance": self.settings["appearance"],  # changed with the moon/sun button
         }
 
         try:
