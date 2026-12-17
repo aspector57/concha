@@ -470,7 +470,7 @@ class SettingsActivity : Activity() {
         val heard = lastHeard.trim()
         val write = writeField.text.toString().trim()
         if (heard.isEmpty() || write.isEmpty()) { Toast.makeText(this, "Record a word and type how to write it first.", Toast.LENGTH_SHORT).show(); return }
-        if (heard.equals(write, ignoreCase = true)) { Toast.makeText(this, "Those are the same, nothing to fix.", Toast.LENGTH_SHORT).show(); return }
+        if (heard == write) { Toast.makeText(this, "Those are the same, nothing to fix.", Toast.LENGTH_SHORT).show(); return }
         addCorrectionRow(heard, write)
         Settings.setCorrectionsText(this, correctionsAsText())      // saved right away, so it is not lost
         lastHeard = ""; heardLine.visibility = View.GONE; writeField.setText("")
@@ -495,7 +495,15 @@ class SettingsActivity : Activity() {
         Settings.setLanguage(this, Settings.LANGUAGES[languageSpinner.selectedItemPosition].second)
         Settings.setWordsText(this, words.joinToString("\n"))
         Settings.setCorrectionsText(this, correctionsAsText())
-        Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+        // Read it straight back, so the message tells the truth about what was kept.
+        val kept = Settings.corrections(this).size
+        val typed = (0 until correctionRows.childCount).count { i ->
+            val row = correctionRows.getChildAt(i) as LinearLayout
+            (row.getChildAt(0) as EditText).text.isNotBlank() || (row.getChildAt(2) as EditText).text.isNotBlank()
+        }
+        val msg = if (kept == typed) "Saved. $kept correction${if (kept == 1) "" else "s"}."
+                  else "Saved, but only $kept of $typed corrections were kept. Each row needs both sides, and they must differ."
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         finish()
     }
 }

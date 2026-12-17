@@ -54,7 +54,8 @@ object Settings {
             val m = Regex("^(.*?)\\s*(?:->|→|=)\\s*(.*)$").find(line.trim()) ?: return@mapNotNull null
             val heard = m.groupValues[1].trim()
             val write = m.groupValues[2].trim()
-            if (heard.isEmpty() || write.isEmpty() || heard.equals(write, ignoreCase = true)) null else heard to write
+            // Only an exact match is "nothing to fix": a change of capitals (iphone -> iPhone) is a real correction.
+            if (heard.isEmpty() || write.isEmpty() || heard == write) null else heard to write
         }.distinctBy { it.first.lowercase() }
 
     /** Spellings Claude should prefer: your words plus the "write" side of each correction. */

@@ -12,8 +12,8 @@ android {
         applicationId = "com.concha.dictation"
         minSdk = 33          // Android 13 and newer (your S23 is well above this)
         targetSdk = 34
-        versionCode = 29
-        versionName = "0.13.1"
+        versionCode = 30
+        versionName = "0.13.2"
         ndk { abiFilters += listOf("arm64-v8a") }   // Galaxy phones are 64-bit ARM
     }
     compileOptions {
