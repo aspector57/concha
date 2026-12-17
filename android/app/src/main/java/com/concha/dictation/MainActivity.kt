@@ -2,6 +2,12 @@ package com.concha.dictation
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.text.InputType
+import android.widget.EditText
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -17,9 +23,9 @@ import kotlin.concurrent.thread
 import kotlin.math.sqrt
 
 /**
- * Concha for Android, step 2a: one screen with a button.
- * Tap it, talk, tap again. Whisper (running on the phone) turns what you said into text
- * and shows it. No Claude cleanup yet; that is the next step.
+ * Concha for Android, step 2b: one screen with a button.
+ * Tap it, talk, tap again. Whisper (on the phone) turns your voice into text, Claude cleans
+ * the text up (only text is sent), and the result is copied to the clipboard so you can paste it.
  */
 class MainActivity : Activity() {
 
@@ -28,6 +34,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
 
     @Volatile private var recording = false
+    // Words Whisper tends to invent out of faint noise (same idea as the Mac app).
+    private val PHANTOMS = setOf("thank you", "thanks for watching", "you", "bye", "thanks")
     private lateinit var model: SpeechModel
     @Volatile private var busy = false      // downloading the model or turning speech into text
 
@@ -65,10 +73,52 @@ class MainActivity : Activity() {
         layout.addView(title)
         layout.addView(status)
         layout.addView(button)
+        val keyButton = TextView(this).apply {
+            text = "Claude key"
+            textSize = 15f
+            setTextColor(orange)
+            gravity = Gravity.CENTER
+            setPadding(0, 48, 0, 24)
+            setOnClickListener { askForKey() }
+        }
+        layout.addView(keyButton)
         setContentView(layout)
 
         model = SpeechModel(this)
         if (!model.isDownloaded()) downloadModel()
+    }
+
+    /** Your Claude key lives only in this app's private storage on the phone. */
+    private fun savedKey() = getSharedPreferences("concha", MODE_PRIVATE).getString("claude_key", "") ?: ""
+
+    private fun askForKey() {
+        val input = EditText(this).apply {
+            hint = if (savedKey().isEmpty()) "Paste your Claude key" else "A key is saved. Paste a new one to replace it."
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Claude key")
+            .setMessage("Used only to clean up your text. Stays on this phone.")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val key = input.text.toString().trim()
+                if (key.isNotEmpty()) {
+                    getSharedPreferences("concha", MODE_PRIVATE).edit().putString("claude_key", key).apply()
+                    status.text = "Key saved."
+                }
+            }
+            .setNeutralButton("Remove") { _, _ ->
+                getSharedPreferences("concha", MODE_PRIVATE).edit().remove("claude_key").apply()
+                status.text = "Key removed."
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun copyToClipboard(text: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Concha", text))
     }
 
     /** First launch only: fetch the speech model (about 200 MB), then keep it. */
@@ -153,15 +203,47 @@ class MainActivity : Activity() {
             busy = true
             runOnUiThread { button.text = "Start talking"; status.text = "Writing it out..." }
             val started = System.currentTimeMillis()
-            val text = try {
+            val raw = try {
                 model.transcribe(all.toFloatArray())
             } catch (e: Exception) {
-                "Problem: ${e.message}\n(${model.describeFiles()})"
+                busy = false
+                runOnUiThread { status.text = "Problem: ${e.message}\n(${model.describeFiles()})" }
+                return@thread
             }
-            val took = (System.currentTimeMillis() - started) / 1000.0
+            val whisperTook = (System.currentTimeMillis() - started) / 1000.0
+
+            // Whisper sometimes writes a made-up phrase for faint noise. Drop the common ones.
+            if (raw.isBlank() || raw.trim(' ', '.', '!', '?', ',').lowercase() in PHANTOMS) {
+                busy = false
+                runOnUiThread { status.text = "Didn't catch any words." }
+                return@thread
+            }
+
+            val key = savedKey()
+            if (key.isEmpty()) {
+                copyToClipboard(raw)
+                busy = false
+                runOnUiThread {
+                    status.text = "$raw\n\nCopied (not cleaned up: tap \"Claude key\" below to add your key)."
+                }
+                return@thread
+            }
+            runOnUiThread { status.text = "Cleaning it up..." }
+            val cleaned = try {
+                Cleaner.clean(key, raw)
+            } catch (e: Exception) {
+                copyToClipboard(raw)
+                busy = false
+                runOnUiThread {
+                    status.text = "$raw\n\nCopied the uncleaned text. Cleanup failed: ${e.message}"
+                }
+                return@thread
+            }
+            copyToClipboard(cleaned)
+            val total = (System.currentTimeMillis() - started) / 1000.0
             busy = false
             runOnUiThread {
-                status.text = "$text\n\n(%.1f s of speech, written in %.1f s)".format(seconds, took)
+                status.text = "$cleaned\n\nCopied. Paste it anywhere.\n(writing %.1f s, total %.1f s)".format(whisperTook, total)
             }
         }
     }

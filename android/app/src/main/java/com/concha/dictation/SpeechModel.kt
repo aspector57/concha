@@ -73,7 +73,25 @@ class SpeechModel(private val context: Context) {
     /** Turns recorded audio (16,000 samples a second) into text. */
     @Synchronized
     fun transcribe(samples: FloatArray, language: String = "en"): String {
-        val rec = recognizer ?: OfflineRecognizer(
+        val rec = recognizer ?: createRecognizer(language).also { recognizer = it }
+        val stream = rec.createStream()
+        stream.acceptWaveform(samples, 16000)
+        rec.decode(stream)
+        val text = rec.getResult(stream).text
+        stream.release()
+        return text.trim()
+    }
+
+    /** Loads the model. If it fails, wait a moment and try once more (the first try sometimes fails). */
+    private fun createRecognizer(language: String): OfflineRecognizer {
+        return try { buildRecognizer(language) } catch (e: Exception) {
+            Thread.sleep(1000)
+            buildRecognizer(language)
+        }
+    }
+
+    private fun buildRecognizer(language: String): OfflineRecognizer {
+        return OfflineRecognizer(
             config = OfflineRecognizerConfig(
                 featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
                 modelConfig = OfflineModelConfig(
@@ -89,13 +107,7 @@ class SpeechModel(private val context: Context) {
                     provider = "cpu",
                 ),
             )
-        ).also { recognizer = it }
-        val stream = rec.createStream()
-        stream.acceptWaveform(samples, 16000)
-        rec.decode(stream)
-        val text = rec.getResult(stream).text
-        stream.release()
-        return text.trim()
+        )
     }
 
     companion object {
