@@ -50,10 +50,16 @@ Not done: light/dark mode, saving the logo position across restarts, syncing wor
 deleting downloaded models. The Mac app still has the older cleanup wording until the owner next applies the
 change and rebuilds it.
 
+## Visual redesign (Android, planned)
+The owner is designing sleeker screens in Gemini first; mockups and decisions are saved in `design/`
+(`design/README.md` lists status, decisions and the prompts). Do not rebuild the screens until the owner
+says the designs are finished.
+
 ## Folder layout
 - `core/`    Shared voice-cleanup logic and the first test script. The "brain".
 - `desktop/` Laptop app, Mac first. In progress (see milestones above).
 - `android/` Android app. In progress (see above).
+- `design/`  Mockups and notes for the Android redesign.
 
 ## Cleanup rules (the product's personality)
 - Remove filler words (um, uh), stutters, and resolve self-corrections
