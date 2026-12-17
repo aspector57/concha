@@ -84,6 +84,14 @@ def clean(raw_text: str, model: str) -> str:
                 }
             ],
         )
+    except TypeError as e:
+        # The library raises this when it finds no key or sign-in at all.
+        if "authentication method" not in str(e):
+            raise
+        sys.exit(
+            "No Claude credentials found, so I can't clean the text yet.\n"
+            "Fix: run `ant auth login`, or put ANTHROPIC_API_KEY in your .env file."
+        )
     except anthropic.AuthenticationError:
         sys.exit(
             "Claude did not accept your credentials.\n"
