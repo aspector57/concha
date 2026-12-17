@@ -1,0 +1,43 @@
+"""Recipe for the self-contained Concha.app (milestone 4, option B), built with py2app.
+
+Do not run this directly; use:  bash desktop/build_standalone.sh
+"""
+from setuptools import setup
+
+ASSETS = [
+    "assets/menubar_idle.png",
+    "assets/menubar_idle_1x.png",
+    "assets/menubar_recording.png",
+    "assets/menubar_recording_1x.png",
+    "assets/logo.png",
+]
+
+OPTIONS = {
+    "argv_emulation": False,
+    "iconfile": "build/Concha.icns",
+    "includes": ["concha_clean", "concha_dictate"],
+    # Whole packages whose data files (speech tables, GPU code...) must come along.
+    "packages": [
+        "mlx", "mlx_whisper", "faster_whisper", "ctranslate2", "onnxruntime",
+        "anthropic", "httpx2", "pydantic", "numpy", "sounddevice", "rumps", "pynput",
+        "dotenv", "huggingface_hub", "tiktoken", "av", "tqdm",
+    ],
+    # Big things we do not use at runtime.
+    "excludes": ["torch", "tkinter", "matplotlib", "scipy", "IPython", "pytest"],
+    "plist": {
+        "CFBundleName": "Concha",
+        "CFBundleDisplayName": "Concha",
+        "CFBundleIdentifier": "com.concha.dictation.standalone",
+        "CFBundleShortVersionString": "0.1",
+        "LSUIElement": True,
+        "NSMicrophoneUsageDescription":
+            "Concha listens to your microphone only while you hold the dictation key.",
+    },
+}
+
+setup(
+    app=["desktop/concha_menubar.py"],
+    data_files=[("assets", ASSETS), ("", [".env.example"])],
+    options={"py2app": OPTIONS},
+    setup_requires=["py2app"],
+)

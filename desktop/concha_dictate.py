@@ -24,7 +24,18 @@ from pathlib import Path
 import numpy as np
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent.parent
+# Two ways to run: from the project folder, or from inside a packaged Concha.app.
+FROZEN = getattr(sys, "frozen", False)
+if FROZEN:
+    ROOT = Path(os.environ.get("RESOURCEPATH", "."))  # the app's Resources folder
+else:
+    ROOT = Path(__file__).resolve().parent.parent
+SUPPORT_DIR = Path.home() / "Library" / "Application Support" / "Concha"
+
+
+def env_file() -> Path:
+    """Where the settings file (.env, holding the API key) lives."""
+    return SUPPORT_DIR / ".env" if FROZEN else ROOT / ".env"
 sys.path.insert(0, str(ROOT / "core"))  # reuse the speech + cleanup code
 import concha_clean as core  # noqa: E402
 
@@ -332,7 +343,7 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
 
 
 def main() -> None:
-    load_dotenv(ROOT / ".env")
+    load_dotenv(env_file())
     parser = argparse.ArgumentParser(description="Hold a key, talk, get clean text.")
     add_common_args(parser)
     args = parser.parse_args()
@@ -341,7 +352,7 @@ def main() -> None:
     if autotype and not accessibility_allowed():
         print(
             "Auto-typing needs the Accessibility permission. A macOS window may have "
-            "just appeared: turn on Terminal in\nSystem Settings > Privacy & Security > "
+            "just appeared: turn on Terminal (the app you started me from) in\nSystem Settings > Privacy & Security > "
             "Accessibility, then quit Terminal (Cmd+Q) and run me again.\n"
             "Until then I will only copy to the clipboard.\n"
         )

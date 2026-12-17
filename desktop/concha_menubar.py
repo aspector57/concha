@@ -58,9 +58,9 @@ class ConchaApp(rumps.App):
         autotype = not args.no_autotype
         if autotype and not d.accessibility_allowed():
             print(
-                "Auto-typing needs the Accessibility permission: turn on Terminal in "
-                "System Settings > Privacy & Security > Accessibility, then quit "
-                "Terminal (Cmd+Q) and start me again. Copying to the clipboard instead."
+                "Auto-typing needs the Accessibility permission: turn on Concha (or Terminal, "
+                "if you started me from Terminal) in System Settings > Privacy & Security > "
+                "Accessibility, then quit and start me again. Copying to the clipboard instead."
             )
             autotype = False
         self.autotype_item.state = 1 if autotype else 0
@@ -124,8 +124,8 @@ class ConchaApp(rumps.App):
         else:
             rumps.alert(
                 "Accessibility permission needed",
-                "Turn on Terminal in System Settings > Privacy & Security > "
-                "Accessibility, then quit Terminal (Cmd+Q) and start Concha again.",
+                "Turn on Concha (or Terminal, if you started it from Terminal) in System "
+                "Settings > Privacy & Security > Accessibility, then quit and start Concha again.",
             )
 
     def copy_last(self, _sender) -> None:
@@ -134,6 +134,29 @@ class ConchaApp(rumps.App):
 
     def quit(self, _sender) -> None:
         rumps.quit_application()
+
+
+def prepare_settings_file() -> None:
+    """Packaged app only: make sure a settings file exists, and help the user add their key."""
+    if not d.FROZEN:
+        return
+    import os
+    import shutil
+    import subprocess
+
+    d.SUPPORT_DIR.mkdir(parents=True, exist_ok=True)
+    env = d.env_file()
+    if not env.exists():
+        shutil.copy(d.ROOT / ".env.example", env)
+    load_dotenv(env)
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        rumps.alert(
+            "Welcome to Concha",
+            "Concha needs your Claude API key to clean up text. I'll open the settings "
+            "file now: paste your key after ANTHROPIC_API_KEY=, save it, then open Concha again.",
+        )
+        subprocess.run(["open", "-t", str(env)])
+        sys.exit(0)
 
 
 def single_instance_lock():
@@ -152,7 +175,8 @@ def single_instance_lock():
 
 def main() -> None:
     lock = single_instance_lock()  # noqa: F841  (must stay referenced)
-    load_dotenv(d.ROOT / ".env")
+    prepare_settings_file()
+    load_dotenv(d.env_file())
     parser = argparse.ArgumentParser(description="Concha menu-bar app.")
     d.add_common_args(parser)
     args = parser.parse_args()
