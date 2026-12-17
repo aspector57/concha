@@ -86,6 +86,12 @@ class MainActivity : Activity() {
         layout.addView(overlayLink)
         layout.addView(typingLink)
         layout.addView(link { askForKey() }.apply { text = "Claude key" })
+        // So we can always tell which build is installed.
+        val version = packageManager.getPackageInfo(packageName, 0).versionName
+        layout.addView(TextView(this).apply {
+            text = "Version $version"; textSize = 12f; setTextColor(muted)
+            gravity = Gravity.CENTER; setPadding(0, 48, 0, 0)
+        })
         setContentView(layout)
 
         if (!model.isDownloaded()) downloadModel()
