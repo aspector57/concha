@@ -90,6 +90,7 @@ class MainActivity : Activity() {
         typingLink = link { openTypingSettings() }
         layout.addView(overlayLink)
         layout.addView(typingLink)
+        layout.addView(link { startActivity(Intent(this, TestActivity::class.java)) }.apply { text = "Accuracy test" })
         layout.addView(link { startActivity(Intent(this, SettingsActivity::class.java)) }.apply { text = "Settings" })
         layout.addView(link { askForKey() }.apply { text = "Claude key" })
         // So we can always tell which build is installed.
