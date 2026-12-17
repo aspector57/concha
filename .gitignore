@@ -17,3 +17,6 @@ __pycache__/
 *.flac
 *.webm
 samples/
+
+# macOS folder clutter
+.DS_Store

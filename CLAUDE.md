@@ -32,6 +32,16 @@ way: no other part of the app should depend on one AI company. Speech-to-text is
 Whisper and independent of any provider. If the owner switches providers later, replace
 `clean()`, then re-test the cleanup quality on their own recordings.
 
+## Planned later: email mode (not built yet)
+When the app can tell the owner is writing an email (Mail, Outlook, or a webmail tab),
+it adds one hint to the cleanup prompt so the text is formatted as an email: greeting on
+its own line, paragraph breaks, sign-off on its own line. Rules:
+- Only format what the owner actually said. Never add a greeting, sign-off, or any words
+  they did not dictate.
+- Every other app gets the normal cleanup. No per-app tone changes.
+- The hint includes the app name, so it must be easy to turn off (privacy).
+- Build this only after the basic laptop app works.
+
 ## Model choice
 Cleanup defaults to `claude-haiku-5-5`: on the owner's test recordings it was as
 faithful to their wording as Opus, faster, and far cheaper. Re-check quality on more
