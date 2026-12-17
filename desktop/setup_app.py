@@ -2,7 +2,17 @@
 
 Do not run this directly; use:  bash desktop/build_standalone.sh
 """
+import os
+import sys
+
 from setuptools import setup
+
+# The microphone library (PortAudio) must sit in the app's Frameworks folder: macOS cannot
+# load a library from inside the zip file that py2app packs Python code into.
+import _sounddevice_data
+PORTAUDIO = os.path.join(
+    list(_sounddevice_data.__path__)[0], "portaudio-binaries", "libportaudio.dylib")
+assert os.path.exists(PORTAUDIO), PORTAUDIO
 
 ASSETS = [
     "assets/menubar_idle.png",
@@ -15,6 +25,7 @@ ASSETS = [
 OPTIONS = {
     "argv_emulation": False,
     "iconfile": "build/Concha.icns",
+    "frameworks": [PORTAUDIO],
     # mlx is a "namespace" package, so its parts are listed one by one.
     "includes": ["concha_clean", "concha_dictate", "mlx", "mlx.core", "mlx.nn", "mlx.utils"],
     # Whole packages whose data files (speech tables, GPU code...) must come along.
