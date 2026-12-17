@@ -222,6 +222,55 @@ def start_hotkey(name: str, on_down, on_up):
     return listener, False
 
 
+# ------------------------------------------- guards against "words from nothing"
+# Whisper sometimes invents text ("Thank you.", "you") when it is handed silence or
+# faint background noise, and a word list can make it repeat the list. These checks run
+# so that nothing gets typed unless real speech was really there.
+
+LOUD_WINDOW = 0.012      # a 50 ms slice this loud (RMS) counts as "someone is talking"
+MIN_LOUD_WINDOWS = 4     # speech needs at least ~0.2 s of such slices
+QUIET_PEAK = 0.05        # below this loudest-slice level, phantom phrases are dropped
+PHANTOMS = {
+    "you", "thank you", "thanks", "thanks for watching", "thank you for watching",
+    "bye", "bye bye", "okay", "ok", "so", "uh", "um", "hmm", "mm", "the",
+}
+
+
+def slice_loudness(audio: np.ndarray) -> np.ndarray:
+    """Loudness (RMS) of each 50 ms slice of the recording."""
+    win = SAMPLE_RATE // 20
+    n = len(audio) // win
+    if n == 0:
+        return np.zeros(1)
+    return np.sqrt((audio[: n * win].astype(np.float64).reshape(n, win) ** 2).mean(axis=1))
+
+
+def has_speech(audio: np.ndarray) -> bool:
+    """False for silence and faint hiss: no need to even ask Whisper."""
+    return int((slice_loudness(audio) > LOUD_WINDOW).sum()) >= MIN_LOUD_WINDOWS
+
+
+def _plain_words(text: str) -> list:
+    import re
+
+    return re.findall(r"[a-z0-9']+", text.lower())
+
+
+def looks_invented(raw: str, vocabulary, audio: np.ndarray) -> bool:
+    """True if the transcript is probably something Whisper made up."""
+    words = _plain_words(raw)
+    if not words:
+        return True
+    # 1. It only repeats the user's own word list (what an echoed hint looks like).
+    listed = set(_plain_words(" ".join(vocabulary or [])) + ["vocabulary"])
+    if all(w in listed for w in words):
+        return True
+    # 2. A stock phantom phrase, and the recording was quiet anyway.
+    if " ".join(words) in PHANTOMS and slice_loudness(audio).max() < QUIET_PEAK:
+        return True
+    return False
+
+
 # ------------------------------------------------------------------ the engine
 
 
@@ -304,11 +353,14 @@ class Dictation:
             if seconds < MIN_SECONDS:
                 self.log("(too short, ignored)")
                 return
+            if not has_speech(audio):
+                self.log("(no speech heard)")  # silence or hiss: never sent to Whisper
+                return
             start = time.perf_counter()
             raw = self.transcribe(audio)
             t_stt = time.perf_counter() - start
-            if not raw or raw.lower().startswith("vocabulary:"):
-                self.log("(no speech heard)")  # (an echoed word-list hint also means silence)
+            if not raw or looks_invented(raw, self.vocabulary, audio):
+                self.log("(no speech heard)")
                 return
             mid = time.perf_counter()
             cleaned = core.clean(self.client, raw, self.cleanup_model, self.vocabulary)
