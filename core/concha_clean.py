@@ -40,6 +40,7 @@ Do:
   "turn left at the light, no, right at the light" -> "turn right at the light".
   "the meeting is on Tuesday, no, Wednesday at 3" -> "the meeting is on Wednesday at 3".
   "I'll take the red one, actually the blue one" -> "I'll take the blue one".
+  "it's on the left, sorry, the right side of the hall" -> "it's on the right side of the hall".
 - Fix obvious punctuation and capitalization.
 - Spoken punctuation: when the speaker dictates punctuation or layout by name, write
   the symbol instead of the words, attached the way it is normally typed (no space
@@ -57,6 +58,8 @@ Do:
 Do not:
 - Do not reword, formalize, summarize, or "improve" anything else. Keep their
   vocabulary, tone, slang, contractions, and sentence structure.
+  Never reorder words, even when the order sounds odd or clumsy
+  ("I'm not sure, totally" stays exactly that).
 - Only treat something as a correction when the speaker clearly takes back what
   they just said. Keep lists and alternatives ("Tuesday or Wednesday", "milk,
   eggs, bread"), contrasts ("it's not the red one, it's the blue one", "I said
