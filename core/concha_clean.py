@@ -137,8 +137,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--cleanup-model",
-        default=os.environ.get("CONCHA_CLEANUP_MODEL", "claude-opus-5-5"),
-        help="Claude model for cleanup (default: claude-opus-5-5)",
+        default=os.environ.get("CONCHA_CLEANUP_MODEL", "claude-haiku-5-5"),
+        help="Claude model for cleanup (default: claude-haiku-5-5)",
     )
     parser.add_argument(
         "--runs",

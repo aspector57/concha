@@ -32,6 +32,12 @@ way: no other part of the app should depend on one AI company. Speech-to-text is
 Whisper and independent of any provider. If the owner switches providers later, replace
 `clean()`, then re-test the cleanup quality on their own recordings.
 
+## Model choice
+Cleanup defaults to `claude-haiku-5-5`: on the owner's test recordings it was as
+faithful to their wording as Opus, faster, and far cheaper. Re-check quality on more
+real recordings before relying on it. The setting lives in `.env` (`CONCHA_CLEANUP_MODEL`),
+which overrides the code default, so change both when the default changes.
+
 ## Secrets and privacy
 - Never commit keys, tokens, `.env`, or voice recordings. `.gitignore` covers them.
 - Keys go in `.env` (copy `.env.example`) or come from `ant auth login`. Never in code,
