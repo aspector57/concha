@@ -257,6 +257,27 @@ def system_prompt(vocabulary=None, email_app=None, tighten=False) -> str:
     return prompt + OUTPUT_FORMAT
 
 
+# Words that end in a period as part of the word: never drop that one.
+_KEEP_PERIOD_WORDS = {"etc", "vs", "mr", "mrs", "ms", "dr", "jr", "sr", "st", "inc", "ltd", "approx"}
+
+
+def drop_final_period(text: str) -> str:
+    """For texting apps: remove the one period at the very end of a message, because a final
+    period can read as cold in a text. Plain code, not the AI, so it works the same every time.
+
+    Only a single period at the very end goes. "?", "!", "..." and periods inside the message
+    stay, and so does the period of an abbreviation ("etc.", "a.m.", "Dr.")."""
+    stripped = text.rstrip()
+    if not stripped.endswith(".") or stripped.endswith(".."):
+        return text
+    body = stripped[:-1]
+    match = re.search(r"(\S+)$", body)
+    last_word = match.group(1) if match else ""
+    if "." in last_word or last_word.strip("\"'()").lower() in _KEEP_PERIOD_WORDS:
+        return text
+    return body + text[len(stripped):]
+
+
 def clean(client, raw_text: str, model: str, vocabulary=None, email_app=None, tighten=False) -> str:
     """Ask Claude to remove fillers and self-corrections.
 

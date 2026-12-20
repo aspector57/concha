@@ -336,6 +336,8 @@ class Dictation:
         self.corrections = []
         self.email_mode = True
         self.tighten = False
+        self.drop_period = True
+        self.period_off = []
         self.front_app = None  # noted when you press the key, so it is the app you are in
         self.front_title = None  # the window title, only noted for browsers (to spot webmail)
         self.teaching = False
@@ -358,6 +360,8 @@ class Dictation:
         self.corrections = list(settings.get("corrections", []))
         self.email_mode = bool(settings.get("email_mode", True))
         self.tighten = bool(settings.get("tighten", False))
+        self.drop_period = bool(settings.get("drop_period", True))
+        self.period_off = list(settings.get("period_off", []))
         self.hint = cs.whisper_hint(self.vocabulary)
         if self.ready:
             self._push_speech_settings()
@@ -408,8 +412,9 @@ class Dictation:
             return
         self.recording = True
         self.front_app = front_app_bundle_id()
-        self.front_title = (front_window_title()
-                            if self.email_mode and cs.is_browser(self.front_app) else None)
+        self.front_title = (
+            front_window_title()
+            if (self.email_mode or self.drop_period) and cs.is_browser(self.front_app) else None)
         try:
             self.recorder.start()
         except Exception as e:
@@ -454,6 +459,10 @@ class Dictation:
                                  email_app=email_app, tighten=self.tighten)
             t_clean = time.perf_counter() - mid
             cleaned = cs.apply_corrections(cleaned, self.corrections)
+            if self.drop_period:  # texting apps: no period at the very end of a message
+                texting = cs.texting_app_id(self.front_app, self.front_title)
+                if texting and texting not in self.period_off:
+                    cleaned = core.drop_final_period(cleaned)
             self.last_text = cleaned
             if self.autotype:
                 type_text(cleaned)

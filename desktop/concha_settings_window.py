@@ -2,9 +2,10 @@
 
     .venv/bin/python desktop/concha_settings_window.py     # to look at it on its own
 
-Opened from the menu-bar icon: "Settings...". Three tabs:
+Opened from the menu-bar icon: "Settings...". Four tabs:
   General      speech language, open Concha when I log in, email mode, tighten up
   Words        names and terms Concha should spell your way
+  Texting      drop the final period in texting apps (per-app switches)
   Corrections  "when Concha writes X, change it to Y", plus a "teach a word" button:
                say a word, see what Concha heard, type how you want it written
 """
@@ -91,7 +92,7 @@ HEADER, TABBAR, FOOTER = 96, 44, 68
 PAGE_TOP = HEADER + TABBAR
 PAGE_H = HEIGHT - PAGE_TOP - FOOTER
 LOGO = d.ROOT / "assets" / "logo.png"
-TABS = ["General", "Words", "Corrections"]
+TABS = ["General", "Words", "Corrections", "Texting"]
 
 _open_controller = None  # the one settings window that is open, if any
 
@@ -174,6 +175,11 @@ def _checkbox(page, title, on, y):
     return box
 
 
+def _unticked(boxes):
+    """The ids whose tick box is off (boxes is a dict of id -> tick box)."""
+    return [key for key, box in boxes.items() if not box.state()]
+
+
 def _text_area(x, y, w, h, text):
     scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(x, y, w, h))
     scroll.setHasVerticalScroller_(True)
@@ -250,6 +256,8 @@ class SettingsController(NSObject):
             self.settings["appearance"] = draft["appearance"]
             self.settings["email_mode"] = draft["email_mode"]
             self.settings["tighten"] = draft["tighten"]
+            self.settings["drop_period"] = draft["drop_period"]
+            self.settings["period_off"] = draft["period_off"]
         set_theme(self.settings["appearance"])
         self.rows = (
             [list(r) for r in draft["rows"]] if draft
@@ -281,7 +289,8 @@ class SettingsController(NSObject):
 
         self._build_header(root)
         self._build_tabs(root)
-        self.pages = [self._page_general(), self._page_words(), self._page_corrections()]
+        self.pages = [self._page_general(), self._page_words(), self._page_corrections(),
+                      self._page_texting()]
         for page in self.pages:
             root.addSubview_(page)
         self._build_footer(root)
@@ -394,6 +403,24 @@ class SettingsController(NSObject):
         page.addSubview_(_label(
             "Shortens wordy or repeating speech. Keeps every fact, name, number and request.",
             48, h - 376, 520, 16, size=11, color=MUTED))
+        return page
+
+    def _page_texting(self):
+        page = self._new_page()
+        h = PAGE_H
+        page.addSubview_(_label("Texting", 26, h - 48, 400, 20, bold=True))
+        self.drop_period_box = _checkbox(
+            page, "Drop the final period in texts", self.settings["drop_period"], h - 84)
+        page.addSubview_(_label(
+            "A period at the very end of a text can read as cold. ? and ! stay, and so do periods "
+            "inside the message. Pick the apps where it applies:",
+            48, h - 130, 520, 40, size=12, color=MUTED, wrap=True))
+        self.period_boxes = {}
+        y = h - 172
+        for app_id, name, _bundles, _needles in cs.TEXT_APPS:
+            self.period_boxes[app_id] = _checkbox(
+                page, name, app_id not in self.settings["period_off"], y)
+            y -= 34
         return page
 
     def _page_words(self):
@@ -587,6 +614,8 @@ class SettingsController(NSObject):
             "appearance": new_look,
             "email_mode": bool(self.email_box.state()),
             "tighten": bool(self.tighten_box.state()),
+            "drop_period": bool(self.drop_period_box.state()),
+            "period_off": _unticked(self.period_boxes),
             "tab": self.tab_index,
         }
         AppHelper.callAfter(self._rebuild_with, draft)
@@ -614,6 +643,8 @@ class SettingsController(NSObject):
             "appearance": self.settings["appearance"],  # changed with the moon/sun button
             "email_mode": bool(self.email_box.state()),
             "tighten": bool(self.tighten_box.state()),
+            "drop_period": bool(self.drop_period_box.state()),
+            "period_off": _unticked(self.period_boxes),
         }
 
         try:

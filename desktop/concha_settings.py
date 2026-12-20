@@ -32,8 +32,10 @@ APPEARANCES = [("Dark", "dark"), ("Light", "light"), ("Match my Mac", "system")]
 
 # email_mode: format dictation as an email when the front app is an email app.
 # tighten: shorten wordy or repeating dictation (off unless switched on).
+# drop_period: in texting apps, remove the period at the very end of a message (it can read as
+# cold in a text). period_off: the apps (by id, see TEXT_APPS) where the user turned that back off.
 DEFAULTS = {"language": "en", "words": [], "corrections": [], "appearance": "dark",
-            "email_mode": True, "tighten": False}
+            "email_mode": True, "tighten": False, "drop_period": True, "period_off": []}
 
 # Mac email apps for email mode: the app's bundle id (its internal name) -> the name we show.
 # Only the front app's name is ever used; nothing on screen is read. Webmail in a browser
@@ -67,6 +69,33 @@ WEBMAIL_TITLES = [
     ("fastmail", "Fastmail"),
     ("icloud mail", "iCloud Mail"),
 ]
+
+
+# Texting and chat apps for "drop the final period": (id, name shown, Mac app bundle ids,
+# words to look for in a browser tab's title for the website version). Only the front app's
+# name (and, for a browser, its tab title, matched here on the Mac) is used.
+TEXT_APPS = [
+    ("messages", "Messages", ["com.apple.MobileSMS"], []),
+    ("whatsapp", "WhatsApp", ["net.whatsapp.WhatsApp"], ["whatsapp"]),
+    ("slack", "Slack", ["com.tinyspeck.slackmacgap"], ["slack"]),
+    ("discord", "Discord", ["com.hnc.Discord"], ["discord"]),
+    ("telegram", "Telegram", ["ru.keepcoder.Telegram", "org.telegram.desktop"], ["telegram"]),
+    ("signal", "Signal", ["org.whispersystems.signal-desktop"], []),
+    ("gmessages", "Google Messages (website)", [], ["messages for web", "google messages"]),
+]
+
+
+def texting_app_id(bundle_id, window_title=None):
+    """The id of the texting app you are in (an app, or a website in a browser), or None."""
+    for app_id, _name, bundles, _needles in TEXT_APPS:
+        if bundle_id in bundles:
+            return app_id
+    if bundle_id in BROWSERS and window_title:
+        title = window_title.lower()
+        for app_id, _name, _bundles, needles in TEXT_APPS:
+            if any(needle in title for needle in needles):
+                return app_id
+    return None
 
 
 def is_browser(bundle_id) -> bool:
@@ -163,9 +192,12 @@ def load_settings(path: Path) -> dict:
         settings["corrections"] = parse_corrections(data.get("corrections"))
         if data.get("appearance") in [value for _, value in APPEARANCES]:
             settings["appearance"] = data["appearance"]
-        for key in ("email_mode", "tighten"):
+        for key in ("email_mode", "tighten", "drop_period"):
             if isinstance(data.get(key), bool):
                 settings[key] = data[key]
+        if isinstance(data.get("period_off"), list):
+            known = {app_id for app_id, *_ in TEXT_APPS}
+            settings["period_off"] = [a for a in data["period_off"] if a in known]
     return settings
 
 
