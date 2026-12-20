@@ -106,6 +106,10 @@ automatic: no separate app or mode to switch on. Rules:
 - Mac: `desktop/concha_dictate.py` notes the front app's bundle id when the key is pressed
   (`front_app_bundle_id`), `concha_settings.EMAIL_APPS` lists the email apps, and Settings > General has
   switches for email mode (on by default) and Tighten up sentences (off). Needs a test on the Mac.
+  Webmail on the Mac: when the front app is a browser, `front_window_title()` reads the front window's
+  title (Accessibility permission, already needed for typing); `concha_settings.webmail_name()` matches it
+  locally ("Gmail", "Outlook", ...) and only that name goes to Claude, never the title. Only done when
+  email mode is on and the front app is a browser. (Android: webmail is still not detected.)
 
 ## Model choice
 Cleanup defaults to `claude-haiku-5-5`: on the owner's test recordings it was as

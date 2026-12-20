@@ -49,6 +49,39 @@ EMAIL_APPS = {
 }
 
 
+# Web browsers, by bundle id. For these, email mode also looks at the front window's title to
+# spot webmail (Gmail and so on). The title is only checked on this Mac; if it matches, just
+# the site's name is used. The title itself is never sent anywhere.
+BROWSERS = {
+    "com.apple.Safari", "com.google.Chrome", "com.google.Chrome.canary",
+    "org.mozilla.firefox", "com.microsoft.edgemac", "company.thebrowser.Browser",
+    "com.brave.Browser", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
+}
+
+# A browser tab's title contains one of these (ignoring capitals) -> the webmail's name.
+WEBMAIL_TITLES = [
+    ("gmail", "Gmail"),
+    ("outlook", "Outlook"),
+    ("yahoo mail", "Yahoo Mail"),
+    ("proton mail", "Proton Mail"),
+    ("fastmail", "Fastmail"),
+    ("icloud mail", "iCloud Mail"),
+]
+
+
+def is_browser(bundle_id) -> bool:
+    return bundle_id in BROWSERS
+
+
+def webmail_name(window_title):
+    """The webmail's name if a browser window's title looks like one, otherwise None."""
+    title = (window_title or "").lower()
+    for needle, name in WEBMAIL_TITLES:
+        if needle in title:
+            return name
+    return None
+
+
 def email_app_name(bundle_id):
     """The friendly name if `bundle_id` is an email app, otherwise None."""
     return EMAIL_APPS.get(bundle_id) if bundle_id else None

@@ -68,6 +68,31 @@ def front_app_bundle_id():
         return None
 
 
+def front_window_title():
+    """The title of the front window of the front app, or None. Needs the Accessibility
+    permission (the one Concha already needs for typing). Used only to spot webmail in a
+    browser; the title is matched on this Mac and never sent anywhere."""
+    try:
+        from AppKit import NSWorkspace
+        from ApplicationServices import (
+            AXUIElementCopyAttributeValue,
+            AXUIElementCreateApplication,
+            kAXFocusedWindowAttribute,
+            kAXTitleAttribute,
+        )
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app is None:
+            return None
+        element = AXUIElementCreateApplication(app.processIdentifier())
+        err, window = AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute, None)
+        if err != 0 or window is None:
+            return None
+        err, title = AXUIElementCopyAttributeValue(window, kAXTitleAttribute, None)
+        return str(title) if err == 0 and title else None
+    except Exception:
+        return None
+
+
 def copy_to_clipboard(text: str) -> None:
     subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True)
 
@@ -312,6 +337,7 @@ class Dictation:
         self.email_mode = True
         self.tighten = False
         self.front_app = None  # noted when you press the key, so it is the app you are in
+        self.front_title = None  # the window title, only noted for browsers (to spot webmail)
         self.teaching = False
 
     def load(self) -> None:
@@ -382,6 +408,8 @@ class Dictation:
             return
         self.recording = True
         self.front_app = front_app_bundle_id()
+        self.front_title = (front_window_title()
+                            if self.email_mode and cs.is_browser(self.front_app) else None)
         try:
             self.recorder.start()
         except Exception as e:
@@ -418,7 +446,10 @@ class Dictation:
                 self.log("(no speech heard)")
                 return
             mid = time.perf_counter()
-            email_app = cs.email_app_name(self.front_app) if self.email_mode else None
+            email_app = None
+            if self.email_mode:
+                email_app = (cs.email_app_name(self.front_app)
+                             or (cs.webmail_name(self.front_title) if self.front_title else None))
             cleaned = core.clean(self.client, raw, self.cleanup_model, self.vocabulary,
                                  email_app=email_app, tighten=self.tighten)
             t_clean = time.perf_counter() - mid
