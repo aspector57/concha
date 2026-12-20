@@ -55,6 +55,8 @@ class SettingsActivity : Activity() {
     private lateinit var emailSwitch: Switch
     private lateinit var logSwitch: Switch
     private lateinit var tightenSwitch: Switch
+    private lateinit var dropPeriodSwitch: Switch
+    private val periodSwitches = mutableMapOf<String, Switch>()
 
     // My words (chips) and Corrections (rows)
     private val words = ArrayList<String>()
@@ -192,6 +194,17 @@ class SettingsActivity : Activity() {
         emailSwitch = Ui.switch(this, Settings.emailMode(this))
         column.addView(switchCard("Email mode", emailSwitch,
             "Lays out your words as an email in Gmail, Outlook and other email apps. Only the app's name is sent, never your screen. It never adds words you didn't say."))
+
+        // --- Texting: no final period ---
+        dropPeriodSwitch = Ui.switch(this, Settings.dropPeriod(this))
+        val textingCard = switchCard("Texting: no final period", dropPeriodSwitch,
+            "A period at the very end of a text can read as cold, so Concha leaves it off in these apps. ? and ! stay, and so do periods inside the message. Say \"period\" last and it stays.")
+        for (app in TextingApps.all) {
+            val sw = Ui.switch(this, app.id !in Settings.periodOff(this))
+            periodSwitches[app.id] = sw
+            textingCard.addView(Ui.row(this, Ui.body(this, app.name, 15f, Color.WHITE), sw).apply { setPadding(0, d(14), 0, 0) })
+        }
+        column.addView(textingCard)
 
         // --- Tighten up sentences ---
         tightenSwitch = Ui.switch(this, Settings.tighten(this))
@@ -499,6 +512,8 @@ class SettingsActivity : Activity() {
         Settings.setEmailMode(this, emailSwitch.isChecked)
         Settings.setLogOn(this, logSwitch.isChecked)
         Settings.setTighten(this, tightenSwitch.isChecked)
+        Settings.setDropPeriod(this, dropPeriodSwitch.isChecked)
+        Settings.setPeriodOff(this, TextingApps.all.filter { periodSwitches[it.id]?.isChecked == false }.map { it.id })
         Settings.setLanguage(this, Settings.LANGUAGES[languageSpinner.selectedItemPosition].second)
         Settings.setWordsText(this, words.joinToString("\n"))
         Settings.setCorrectionsText(this, correctionsAsText())

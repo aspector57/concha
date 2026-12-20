@@ -35,6 +35,14 @@ object Settings {
     fun tighten(c: Context): Boolean = prefs(c).getBoolean("tighten", false)
     fun setTighten(c: Context, on: Boolean) = prefs(c).edit().putBoolean("tighten", on).apply()
 
+    /** Texting apps: drop the period at the very end of a message. On by default. */
+    fun dropPeriod(c: Context): Boolean = prefs(c).getBoolean("drop_period", true)
+    fun setDropPeriod(c: Context, on: Boolean) = prefs(c).edit().putBoolean("drop_period", on).apply()
+    /** The ids (see TextingApps) of the texting apps where the owner turned it back off. */
+    fun periodOff(c: Context): Set<String> =
+        (prefs(c).getString("period_off", "") ?: "").split(",").filter { it.isNotBlank() }.toSet()
+    fun setPeriodOff(c: Context, ids: List<String>) = prefs(c).edit().putString("period_off", ids.joinToString(",")).apply()
+
     /** The dictation log is OFF until the owner turns it on. */
     fun logOn(c: Context): Boolean = prefs(c).getBoolean("dictation_log", false)
     fun setLogOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("dictation_log", on).apply()

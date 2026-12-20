@@ -174,9 +174,10 @@ class BubbleService : Service() {
         }
     }
 
-    private fun finish(outcome: Outcome) {
+    private fun finish(original: Outcome) {
         setMode(Mode.IDLE)
         refreshVisibility()
+        val outcome = TextingApps.adjust(this, original, frontApp)   // texting apps: no final period
         val text = outcome.text
         if (text == null) { toast(outcome.note); return }
         DictationLog.add(this, outcome, frontApp)      // only saves if the owner switched the log on

@@ -81,14 +81,16 @@ The floating button keeps its current look (owner is happy with it).
 - Resolve "left, no, right" style corrections, but never touch lists, contrasts ("left, not right") or a real "no".
 - The prompt lives in `CLEANUP_SYSTEM_PROMPT` in `core/concha_clean.py`.
 
-## Texting: drop the final period (Mac built and tested by the owner; Android not done)
+## Texting: drop the final period (Mac built and tested by the owner; Android built in 0.15.0, awaiting a test)
 Owner's idea: a period at the very end of a text can read as cold. In texting apps Concha removes the single
 period at the very end of the message (`drop_final_period` in `core/concha_clean.py`: plain code, not the AI;
 keeps ?, !, ..., periods inside the message, and abbreviations like etc., a.m., Dr.). Setting "Drop the final
 period in texts" (on by default) plus a per-app list (Messages, WhatsApp, Slack, Discord, Telegram, Signal,
 Google Messages website) so the owner can turn it back off for one app, e.g. Slack. If the owner's last spoken word is "period" or "full stop" (`said_period_at_end` on the raw text), the period is kept. Mac: Settings > Texting tab;
 `concha_settings.TEXT_APPS` and `texting_app_id` (app bundle id, or a browser tab's title for websites such as
-Google Messages on the web). Android still to do (package names, new APK).
+Google Messages on the web). Android: `TextingApps.kt` (package names for Google/Samsung Messages, WhatsApp,
+Slack, Discord, Telegram, Signal, Messenger; same drop and "said period" rules), a Texting card in Settings with
+one switch per app, applied in `BubbleService.finish` so the typed text and the log match.
 
 ## Safeguard: no notes from Claude in the typed text
 `clean()` asks Claude to put the answer inside `<cleaned>` tags and keeps only what is inside the last pair
