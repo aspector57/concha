@@ -161,6 +161,19 @@ def _box(view):
     view.layer().setBorderColor_(LINE.CGColor())
 
 
+def _checkbox(page, title, on, y):
+    """An orange tick box with a label, added to `page`. (A plain function, not a method of
+    the window class: methods there are turned into Objective-C selectors and can't take
+    extra inputs.)"""
+    box = NSButton.alloc().initWithFrame_(NSMakeRect(26, y, 500, 24))
+    box.setButtonType_(3)  # a checkbox
+    box.setAttributedTitle_(_styled(title, TEXT))
+    box.setContentTintColor_(ORANGE)
+    box.setState_(1 if on else 0)
+    page.addSubview_(box)
+    return box
+
+
 def _text_area(x, y, w, h, text):
     scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(x, y, w, h))
     scroll.setHasVerticalScroller_(True)
@@ -371,26 +384,17 @@ class SettingsController(NSObject):
         self.login_box = box
 
         page.addSubview_(_label("Cleanup", 26, h - 266, 400, 20, bold=True))
-        self.email_box = self._checkbox(
+        self.email_box = _checkbox(
             page, "Format as an email in email apps", self.settings["email_mode"], h - 300)
         page.addSubview_(_label(
             "Greeting, paragraphs and sign-off on their own lines. Only the app's name is used.",
             48, h - 322, 520, 16, size=11, color=MUTED))
-        self.tighten_box = self._checkbox(
+        self.tighten_box = _checkbox(
             page, "Tighten up sentences", self.settings["tighten"], h - 354)
         page.addSubview_(_label(
             "Shortens wordy or repeating speech. Keeps every fact, name, number and request.",
             48, h - 376, 520, 16, size=11, color=MUTED))
         return page
-
-    def _checkbox(self, page, title, on, y):
-        box = NSButton.alloc().initWithFrame_(NSMakeRect(26, y, 500, 24))
-        box.setButtonType_(3)  # a checkbox
-        box.setAttributedTitle_(_styled(title, TEXT))
-        box.setContentTintColor_(ORANGE)
-        box.setState_(1 if on else 0)
-        page.addSubview_(box)
-        return box
 
     def _page_words(self):
         page = self._new_page()
