@@ -30,7 +30,28 @@ LANGUAGES = [
 # How the settings window looks: (name shown, value).
 APPEARANCES = [("Dark", "dark"), ("Light", "light"), ("Match my Mac", "system")]
 
-DEFAULTS = {"language": "en", "words": [], "corrections": [], "appearance": "dark"}
+# email_mode: format dictation as an email when the front app is an email app.
+# tighten: shorten wordy or repeating dictation (off unless switched on).
+DEFAULTS = {"language": "en", "words": [], "corrections": [], "appearance": "dark",
+            "email_mode": True, "tighten": False}
+
+# Mac email apps for email mode: the app's bundle id (its internal name) -> the name we show.
+# Only the front app's name is ever used; nothing on screen is read. Webmail in a browser
+# is not detected. A wrong or missing id here only means that app is not recognised.
+EMAIL_APPS = {
+    "com.apple.mail": "Apple Mail",
+    "com.microsoft.Outlook": "Outlook",
+    "org.mozilla.thunderbird": "Thunderbird",
+    "com.mimestream.Mimestream": "Mimestream",
+    "com.readdle.SparkDesktop": "Spark",
+    "it.bloop.airmail2": "Airmail",
+    "ch.protonmail.desktop": "Proton Mail",
+}
+
+
+def email_app_name(bundle_id):
+    """The friendly name if `bundle_id` is an email app, otherwise None."""
+    return EMAIL_APPS.get(bundle_id) if bundle_id else None
 
 MAX_WORDS = 200  # more than this would crowd the prompts we send
 MAX_WORD_LENGTH = 60
@@ -109,6 +130,9 @@ def load_settings(path: Path) -> dict:
         settings["corrections"] = parse_corrections(data.get("corrections"))
         if data.get("appearance") in [value for _, value in APPEARANCES]:
             settings["appearance"] = data["appearance"]
+        for key in ("email_mode", "tighten"):
+            if isinstance(data.get(key), bool):
+                settings[key] = data[key]
     return settings
 
 

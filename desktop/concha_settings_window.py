@@ -3,7 +3,7 @@
     .venv/bin/python desktop/concha_settings_window.py     # to look at it on its own
 
 Opened from the menu-bar icon: "Settings...". Three tabs:
-  General      speech language, open Concha when I log in
+  General      speech language, open Concha when I log in, email mode, tighten up
   Words        names and terms Concha should spell your way
   Corrections  "when Concha writes X, change it to Y", plus a "teach a word" button:
                say a word, see what Concha heard, type how you want it written
@@ -235,6 +235,8 @@ class SettingsController(NSObject):
         if draft:
             self.settings["language"] = draft["language"]
             self.settings["appearance"] = draft["appearance"]
+            self.settings["email_mode"] = draft["email_mode"]
+            self.settings["tighten"] = draft["tighten"]
         set_theme(self.settings["appearance"])
         self.rows = (
             [list(r) for r in draft["rows"]] if draft
@@ -367,7 +369,28 @@ class SettingsController(NSObject):
                 48, h - 232, 500, 16, size=11, color=MUTED))
         page.addSubview_(box)
         self.login_box = box
+
+        page.addSubview_(_label("Cleanup", 26, h - 266, 400, 20, bold=True))
+        self.email_box = self._checkbox(
+            page, "Format as an email in email apps", self.settings["email_mode"], h - 300)
+        page.addSubview_(_label(
+            "Greeting, paragraphs and sign-off on their own lines. Only the app's name is used.",
+            48, h - 322, 520, 16, size=11, color=MUTED))
+        self.tighten_box = self._checkbox(
+            page, "Tighten up sentences", self.settings["tighten"], h - 354)
+        page.addSubview_(_label(
+            "Shortens wordy or repeating speech. Keeps every fact, name, number and request.",
+            48, h - 376, 520, 16, size=11, color=MUTED))
         return page
+
+    def _checkbox(self, page, title, on, y):
+        box = NSButton.alloc().initWithFrame_(NSMakeRect(26, y, 500, 24))
+        box.setButtonType_(3)  # a checkbox
+        box.setAttributedTitle_(_styled(title, TEXT))
+        box.setContentTintColor_(ORANGE)
+        box.setState_(1 if on else 0)
+        page.addSubview_(box)
+        return box
 
     def _page_words(self):
         page = self._new_page()
@@ -558,6 +581,8 @@ class SettingsController(NSObject):
             "words_text": str(self.words_text.string()),
             "rows": [list(r) for r in self.rows],
             "appearance": new_look,
+            "email_mode": bool(self.email_box.state()),
+            "tighten": bool(self.tighten_box.state()),
             "tab": self.tab_index,
         }
         AppHelper.callAfter(self._rebuild_with, draft)
@@ -583,6 +608,8 @@ class SettingsController(NSObject):
             "words": cs.parse_words(str(self.words_text.string())),
             "corrections": cs.parse_corrections(self.rows),
             "appearance": self.settings["appearance"],  # changed with the moon/sun button
+            "email_mode": bool(self.email_box.state()),
+            "tighten": bool(self.tighten_box.state()),
         }
 
         try:

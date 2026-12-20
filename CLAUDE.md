@@ -75,7 +75,7 @@ The floating button keeps its current look (owner is happy with it).
 - Optional "Tighten up sentences" (Settings switch, OFF by default; `tighten` flag on `clean()` in both Python and
   Kotlin): shortens wordy or repeating dictation but keeps every fact, name, number, date, request, opinion and how
   sure the speaker sounds; short sentences stay as they are. The Cleanup check has 8 tighten cases (shorter / stays
-  / hedge kept). Mac wiring not done.
+  / hedge kept). Mac: switch added in Settings > General (wired, awaiting a test on the Mac).
 - Light grammar fixes only for clear mistakes ("they was", "she don't", "me and him went"); never touch slang, casual contractions, fragments or style.
 - Resolve "left, no, right" style corrections, but never touch lists, contrasts ("left, not right") or a real "no".
 - The prompt lives in `CLEANUP_SYSTEM_PROMPT` in `core/concha_clean.py`.
@@ -92,7 +92,7 @@ way: no other part of the app should depend on one AI company. Speech-to-text is
 Whisper and independent of any provider. If the owner switches providers later, replace
 `clean()`, then re-test the cleanup quality on their own recordings.
 
-## Email mode (built on Android; Mac core ready, Mac wiring not done)
+## Email mode (built on Android; Mac wired, awaiting a test on the Mac)
 When the owner dictates into an email app, one hint is added to the cleanup prompt so the text is
 formatted as an email: greeting on its own line, paragraph breaks, sign-off on its own line. It is
 automatic: no separate app or mode to switch on. Rules:
@@ -103,8 +103,9 @@ automatic: no separate app or mode to switch on. Rules:
 - Android: the Accessibility service reports only the front app's package name (never screen
   contents); `EmailApps.kt` lists the email apps; `Cleaner.kt` adds the hint. Webmail in a browser
   is not detected.
-- Mac: `email_app` support exists in `core/concha_clean.py`; reading the front app and a switch still
-  need to be added to `desktop/` and tested on the Mac.
+- Mac: `desktop/concha_dictate.py` notes the front app's bundle id when the key is pressed
+  (`front_app_bundle_id`), `concha_settings.EMAIL_APPS` lists the email apps, and Settings > General has
+  switches for email mode (on by default) and Tighten up sentences (off). Needs a test on the Mac.
 
 ## Model choice
 Cleanup defaults to `claude-haiku-5-5`: on the owner's test recordings it was as

@@ -57,6 +57,17 @@ def play(sound: str) -> None:
     )
 
 
+def front_app_bundle_id():
+    """The internal name (bundle id) of the app you are typing in, or None. Only the name,
+    never what is on screen."""
+    try:
+        from AppKit import NSWorkspace
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        return str(app.bundleIdentifier()) if app else None
+    except Exception:
+        return None
+
+
 def copy_to_clipboard(text: str) -> None:
     subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True)
 
@@ -298,6 +309,9 @@ class Dictation:
         self.language = None  # set by apply_settings()
         self.vocabulary = []
         self.corrections = []
+        self.email_mode = True
+        self.tighten = False
+        self.front_app = None  # noted when you press the key, so it is the app you are in
         self.teaching = False
 
     def load(self) -> None:
@@ -316,6 +330,8 @@ class Dictation:
         self.language = cs.whisper_language(settings)
         self.vocabulary = cs.all_spellings(settings)
         self.corrections = list(settings.get("corrections", []))
+        self.email_mode = bool(settings.get("email_mode", True))
+        self.tighten = bool(settings.get("tighten", False))
         self.hint = cs.whisper_hint(self.vocabulary)
         if self.ready:
             self._push_speech_settings()
@@ -365,6 +381,7 @@ class Dictation:
         if not self.ready or self.recording or self.busy:
             return
         self.recording = True
+        self.front_app = front_app_bundle_id()
         try:
             self.recorder.start()
         except Exception as e:
@@ -401,7 +418,9 @@ class Dictation:
                 self.log("(no speech heard)")
                 return
             mid = time.perf_counter()
-            cleaned = core.clean(self.client, raw, self.cleanup_model, self.vocabulary)
+            email_app = cs.email_app_name(self.front_app) if self.email_mode else None
+            cleaned = core.clean(self.client, raw, self.cleanup_model, self.vocabulary,
+                                 email_app=email_app, tighten=self.tighten)
             t_clean = time.perf_counter() - mid
             cleaned = cs.apply_corrections(cleaned, self.corrections)
             self.last_text = cleaned
