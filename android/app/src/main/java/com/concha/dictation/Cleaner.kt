@@ -77,6 +77,12 @@ Do:
   mark", "exclamation point" heard as "explanation mark"). If a garbled sound-alike
   clearly stands where the speaker is dictating a mark, at the end of a sentence or
   clause, treat it as that mark. If it is unclear, leave the words alone.
+- Spoken emoji: when the speaker names an emoji and says the word "emoji" ("heart emoji",
+  "kissing face with heart emoji", "thumbs up emoji"), write that emoji where they said it
+  instead of the words. Only do this when "emoji" clearly marks an emoji to type, not when they
+  are talking about emoji ("I never use the heart emoji", "what does that emoji mean"). If you
+  cannot tell which emoji they mean, leave the words as spoken. Never add an emoji they did
+  not ask for.
 - Keep slang and texting abbreviations (lol, lmao, omg, idk, btw) exactly as spoken.
 
 Do not:
