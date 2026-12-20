@@ -261,6 +261,14 @@ def system_prompt(vocabulary=None, email_app=None, tighten=False) -> str:
 _KEEP_PERIOD_WORDS = {"etc", "vs", "mr", "mrs", "ms", "dr", "jr", "sr", "st", "inc", "ltd", "approx"}
 
 
+def said_period_at_end(raw_text: str) -> bool:
+    """True if the speaker's last word was "period" or "full stop" (what the speech engine
+    heard, before cleanup). Then they asked for the period, so we never drop it. (If a message
+    simply ends in the noun, "...for a short period", the period stays too: harmless.)"""
+    words = re.sub(r"[^\w\s]", " ", raw_text.lower()).split()
+    return bool(words) and (words[-1] == "period" or words[-2:] == ["full", "stop"])
+
+
 def drop_final_period(text: str) -> str:
     """For texting apps: remove the one period at the very end of a message, because a final
     period can read as cold in a text. Plain code, not the AI, so it works the same every time.

@@ -461,7 +461,8 @@ class Dictation:
             cleaned = cs.apply_corrections(cleaned, self.corrections)
             if self.drop_period:  # texting apps: no period at the very end of a message
                 texting = cs.texting_app_id(self.front_app, self.front_title)
-                if texting and texting not in self.period_off:
+                if (texting and texting not in self.period_off
+                        and not core.said_period_at_end(raw)):  # said "period": keep it
                     cleaned = core.drop_final_period(cleaned)
             self.last_text = cleaned
             if self.autotype:
