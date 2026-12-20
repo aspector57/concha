@@ -80,7 +80,7 @@ The floating button keeps its current look (owner is happy with it).
 - Resolve "left, no, right" style corrections, but never touch lists, contrasts ("left, not right") or a real "no".
 - The prompt lives in `CLEANUP_SYSTEM_PROMPT` in `core/concha_clean.py`.
 
-## Texting: drop the final period (Mac built, awaiting test; Android not done)
+## Texting: drop the final period (Mac built and tested by the owner; Android not done)
 Owner's idea: a period at the very end of a text can read as cold. In texting apps Concha removes the single
 period at the very end of the message (`drop_final_period` in `core/concha_clean.py`: plain code, not the AI;
 keeps ?, !, ..., periods inside the message, and abbreviations like etc., a.m., Dr.). Setting "Drop the final

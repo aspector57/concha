@@ -15,6 +15,7 @@ Sounds so you know what is happening (no need to watch the screen):
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -295,6 +296,9 @@ def _plain_words(text: str) -> list:
 
 def looks_invented(raw: str, vocabulary, audio: np.ndarray) -> bool:
     """True if the transcript is probably something Whisper made up."""
+    # 0. Only a marker like [BLANK_AUDIO] or (silence): not words anyone said.
+    if not re.sub(r"\[[^\]]*\]?|\([^)]*\)?", "", raw).strip(" .,!?;:\"'"):
+        return True
     words = _plain_words(raw)
     if not words:
         return True

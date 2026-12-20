@@ -37,6 +37,14 @@ class Dictator(context: Context) {
     // Words Whisper tends to invent out of faint noise (same idea as the Mac app).
     private val phantoms = setOf("thank you", "thanks for watching", "you", "bye", "thanks")
 
+    /** True for text that is not speech: blank, a stock phantom phrase, or only a Whisper marker
+     *  like [BLANK_AUDIO], [MUSIC] or (silence) (sometimes cut off, e.g. "[BLANK_"). */
+    private fun isPhantom(text: String): Boolean {
+        val t = text.trim(' ', '.', ',', '!', '?', ';', ':', '"', '\'')
+        if (t.isBlank() || t.lowercase() in phantoms) return true
+        return t.replace(Regex("\\[[^\\]]*\\]?|\\([^)]*\\)?"), "").isBlank()
+    }
+
     companion object {
         /** The most recent dictation, from either the button or the floating logo. */
         @Volatile var last: Outcome? = null
@@ -125,7 +133,7 @@ class Dictator(context: Context) {
                     val language = if (model.name.endsWith(".en")) "en" else Settings.language(context)
                     val text = model.transcribe(audio.toFloatArray(), language)
                         .trim(' ', '.', ',', '!', '?', ';', ':', '"', '\'')
-                    if (text.isBlank() || text.lowercase() in phantoms) note = "Didn't catch a word." else heard = text
+                    if (isPhantom(text)) note = "Didn't catch a word." else heard = text
                 }
             } catch (e: Exception) {
                 note = "Problem: ${e.message}"
@@ -151,7 +159,7 @@ class Dictator(context: Context) {
             model.transcribe(samples.copyOfRange(from, minOf(samples.size, from + piece)), language)
         }.trim()
 
-        if (raw.isBlank() || raw.trim(' ', '.', '!', '?', ',').lowercase() in phantoms)
+        if (isPhantom(raw))
             return Outcome(null, "Didn't catch any words.")
 
         val corrections = Settings.corrections(context)

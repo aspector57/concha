@@ -127,9 +127,13 @@ Reply with ONLY the cleaned text. If the transcript is empty, reply with nothing
 
     private fun extractCleaned(reply: String): String {
         val found = Regex("<cleaned>(.*?)</cleaned>", RegexOption.DOT_MATCHES_ALL).findAll(reply).toList()
-        if (found.isNotEmpty()) return found.last().groupValues[1].trim()
-        if (reply.contains("<cleaned>")) return reply.substringAfterLast("<cleaned>").trim()   // opened, never closed
-        return reply.trim()
+        val text = when {
+            found.isNotEmpty() -> found.last().groupValues[1]
+            reply.contains("<cleaned>") -> reply.substringAfterLast("<cleaned>")   // opened, never closed
+            else -> reply
+        }
+        // A doubled or stray tag must never reach the typed text (seen once in a real dictation).
+        return text.replace("<cleaned>", "").replace("</cleaned>", "").trim()
     }
 
     private fun systemPrompt(base: String, vocabulary: List<String>, emailApp: String?, tighten: Boolean): String =

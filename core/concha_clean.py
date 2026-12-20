@@ -229,13 +229,15 @@ OUTPUT_FORMAT = (
 
 def extract_cleaned(reply: str) -> str:
     """Keep only what is inside the last <cleaned> tags, so no notes from Claude reach the user's text.
-    If the tags are missing, the whole reply is used."""
+    If the tags are missing, the whole reply is used. A stray or doubled tag is always removed."""
     found = re.findall(r"<cleaned>(.*?)</cleaned>", reply, flags=re.DOTALL)
     if found:
-        return found[-1].strip()
-    if "<cleaned>" in reply:  # opened but never closed
-        return reply.split("<cleaned>")[-1].strip()
-    return reply.strip()
+        text = found[-1]
+    elif "<cleaned>" in reply:  # opened but never closed
+        text = reply.split("<cleaned>")[-1]
+    else:
+        text = reply
+    return text.replace("<cleaned>", "").replace("</cleaned>", "").strip()
 
 
 def system_prompt(vocabulary=None, email_app=None, tighten=False) -> str:
